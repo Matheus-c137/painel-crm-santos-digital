@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { useClientes } from '../../queries';
-import { brl } from '../../lib/format';
+import { useClientes, useUsuarios } from '../../queries';
+import { brl, ini } from '../../lib/format';
+import { Cliente, Perfil } from '../../types';
+import { PAPEL_LABELS } from '../../lib/constantes';
+import { EditarUsuarioModal } from '../../components/EditarUsuarioModal';
 import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/Modal';
 import { useAuth } from '../../auth/AuthContext';
@@ -28,6 +31,36 @@ export const Clientes: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const isSuperadmin = perfil?.papel === 'superadmin';
+
+  const { data: usuarios = [] } = useUsuarios();
+  const [acessosCliente, setAcessosCliente] = useState<Cliente | null>(null);
+  const [editandoUsuario, setEditandoUsuario] = useState<Perfil | null>(null);
+  const [excluirCliente, setExcluirCliente] = useState<Cliente | null>(null);
+  const [confirmaNome, setConfirmaNome] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+
+  const acessosDoCliente = acessosCliente
+    ? usuarios.filter((u) => u.cliente_id === acessosCliente.id)
+    : [];
+
+  const handleExcluirCliente = async () => {
+    if (!excluirCliente) return;
+    setExcluindo(true);
+    try {
+      const { error } = await supabase.rpc('admin_excluir_cliente', {
+        p_cliente_id: excluirCliente.id,
+      });
+      if (error) throw error;
+      showToast(`Cliente ${excluirCliente.nome} excluído`);
+      setExcluirCliente(null);
+      queryClient.invalidateQueries({ queryKey: ['clientes'] });
+      queryClient.invalidateQueries({ queryKey: ['usuarios'] });
+    } catch (err: any) {
+      showToast(err.message || 'Erro ao excluir cliente.');
+    } finally {
+      setExcluindo(false);
+    }
+  };
 
   const handleOpenCreate = () => {
     setEditingId(null);
@@ -202,6 +235,12 @@ export const Clientes: React.FC = () => {
                       {isSuperadmin && (
                         <>
                           <button
+                            onClick={() => setAcessosCliente(c)}
+                            className="btn btn-sm"
+                          >
+                            Acessos
+                          </button>
+                          <button
                             onClick={() => handleOpenEdit(c)}
                             className="btn btn-sm"
                           >
@@ -212,6 +251,16 @@ export const Clientes: React.FC = () => {
                             className={`btn btn-sm ${c.ativo ? 'btn-danger' : ''}`}
                           >
                             {c.ativo ? 'Pausar' : 'Reativar'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setExcluirCliente(c);
+                              setConfirmaNome('');
+                            }}
+                            className="btn btn-sm btn-danger"
+                            title="Excluir cliente"
+                          >
+                            Excluir
                           </button>
                         </>
                       )}
@@ -344,6 +393,93 @@ export const Clientes: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Acessos (logins) do cliente */}
+      <Modal
+        isOpen={!!acessosCliente}
+        onClose={() => setAcessosCliente(null)}
+        title={`Acessos · ${acessosCliente?.nome ?? ''}`}
+        subtitle="Logins que entram no painel deste cliente. Edite dados, troque a senha ou exclua."
+      >
+        {!acessosDoCliente.length ? (
+          <div className="text-center py-6 text-muted text-xs">
+            Nenhum login criado para este cliente.{' '}
+            <Link to="/agencia/usuarios" className="text-accent font-semibold">
+              Criar login
+            </Link>
+          </div>
+        ) : (
+          <div className="divide-y divide-line2">
+            {acessosDoCliente.map((u) => (
+              <div key={u.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-[30px] h-[30px] rounded-full bg-gold-soft text-gold flex items-center justify-center text-xs font-bold flex-none">
+                    {ini(u.nome)}
+                  </div>
+                  <div className="min-w-0">
+                    <b className="block text-ink text-sm leading-snug truncate">{u.nome}</b>
+                    <span className="text-muted text-xs truncate block">
+                      {u.email} · {PAPEL_LABELS[u.papel]}
+                      {u.status === 'suspenso' ? ' · Suspenso' : ''}
+                    </span>
+                  </div>
+                </div>
+                <button onClick={() => setEditandoUsuario(u)} className="btn btn-sm flex-none">
+                  Editar / senha
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      <EditarUsuarioModal
+        usuario={editandoUsuario}
+        clientes={clientes}
+        onClose={() => setEditandoUsuario(null)}
+      />
+
+      {/* Confirmação de exclusão do cliente */}
+      <Modal
+        isOpen={!!excluirCliente}
+        onClose={() => setExcluirCliente(null)}
+        title="Excluir cliente"
+        subtitle="Esta ação é definitiva e não pode ser desfeita."
+      >
+        <div className="space-y-3.5">
+          <div className="rounded-xl bg-bad-soft text-bad text-xs p-3 leading-relaxed">
+            Serão apagados <b>todos</b> os leads, negociações, vendas, histórico e{' '}
+            <b>todos os logins</b> vinculados a <b>{excluirCliente?.nome}</b>. Se só quer
+            bloquear o acesso temporariamente, use <b>Pausar</b>.
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="conf-nome">
+              Digite <b className="text-ink">{excluirCliente?.nome}</b> para confirmar
+            </label>
+            <input
+              id="conf-nome"
+              type="text"
+              value={confirmaNome}
+              onChange={(e) => setConfirmaNome(e.target.value)}
+              className="input-field text-sm"
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-line">
+            <button type="button" onClick={() => setExcluirCliente(null)} className="btn btn-sm">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleExcluirCliente}
+              disabled={excluindo || confirmaNome.trim() !== excluirCliente?.nome.trim()}
+              className="btn btn-sm btn-danger"
+            >
+              {excluindo ? 'Excluindo...' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

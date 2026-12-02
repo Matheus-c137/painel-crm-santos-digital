@@ -7,8 +7,9 @@ import { supabase, createSecondaryClient } from '../../lib/supabase';
 import { useToast } from '../../components/Toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { PAPEL_LABELS } from '../../lib/constantes';
-import { Papel } from '../../types';
+import { Papel, Perfil } from '../../types';
 import { ini } from '../../lib/format';
+import { EditarUsuarioModal } from '../../components/EditarUsuarioModal';
 
 export const Usuarios: React.FC = () => {
   const { data: usuarios = [], isLoading } = useUsuarios();
@@ -24,7 +25,14 @@ export const Usuarios: React.FC = () => {
   const [papel, setPapel] = useState<Papel>('admin_cliente');
   const [clienteId, setClienteId] = useState('');
   const [creatingUser, setCreatingUser] = useState(false);
+  const [editando, setEditando] = useState<Perfil | null>(null);
 
+  const podeEditar = (u: Perfil) => {
+    if (u.id === perfil?.id) return true;
+    if (perfil?.papel === 'superadmin') return true;
+    if (perfil?.papel === 'agencia') return !['superadmin', 'agencia'].includes(u.papel);
+    return false;
+  };
 
   const handleOpenInvite = () => {
     setNome('');
@@ -181,18 +189,25 @@ export const Usuarios: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
-                        {isEu ? (
-                          <span className="text-muted text-xs">Você</span>
-                        ) : (
-                          <button
-                            onClick={() => handleToggleSuspender(u)}
-                            className={`btn btn-sm ${
-                              u.status === 'suspenso' ? '' : 'btn-danger'
-                            }`}
-                          >
-                            {u.status === 'suspenso' ? 'Reativar' : 'Suspender'}
-                          </button>
-                        )}
+                        <div className="inline-flex gap-1.5">
+                          {podeEditar(u) && (
+                            <button onClick={() => setEditando(u)} className="btn btn-sm">
+                              {isEu ? 'Minha senha' : 'Editar'}
+                            </button>
+                          )}
+                          {isEu ? (
+                            <span className="text-muted text-xs self-center ml-1">Você</span>
+                          ) : (
+                            <button
+                              onClick={() => handleToggleSuspender(u)}
+                              className={`btn btn-sm ${
+                                u.status === 'suspenso' ? '' : 'btn-danger'
+                              }`}
+                            >
+                              {u.status === 'suspenso' ? 'Reativar' : 'Suspender'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -370,6 +385,12 @@ export const Usuarios: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <EditarUsuarioModal
+        usuario={editando}
+        clientes={clientes}
+        onClose={() => setEditando(null)}
+      />
     </div>
   );
 };
