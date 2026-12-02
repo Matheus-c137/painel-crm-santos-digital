@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import {
   Cliente,
+  Contato,
   Negociacao,
   Perfil,
   Orcamento,
@@ -104,6 +105,24 @@ export const useFollowUps = (clienteId?: string) => {
   });
 };
 
+export const useContatos = (clienteId?: string) => {
+  return useQuery({
+    queryKey: ['contatos', clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('contatos')
+        .select('*')
+        .eq('cliente_id', clienteId!)
+        .order('nome')
+        .limit(10000);
+
+      if (error) throw error;
+      return (data || []) as Contato[];
+    },
+  });
+};
+
 export const useUsuarios = (clienteId?: string | null) => {
   return useQuery({
     queryKey: ['usuarios', clienteId],
@@ -154,6 +173,7 @@ export const useSalvarLead = () => {
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
       queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['contatos', vars.cliente_id] });
     },
   });
 };
@@ -199,6 +219,7 @@ export const useSalvarNegociacao = () => {
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
       queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['contatos', vars.cliente_id] });
     },
   });
 };
@@ -236,6 +257,7 @@ export const useRegistrarVendaDireta = () => {
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
       queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['contatos', vars.cliente_id] });
     },
   });
 };
@@ -264,6 +286,7 @@ export const useMoverNegociacao = () => {
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
       queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['contatos', vars.cliente_id] });
     },
   });
 };

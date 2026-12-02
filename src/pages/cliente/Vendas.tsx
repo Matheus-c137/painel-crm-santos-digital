@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useNegociacoes, useClientes } from '../../queries';
-import { brl, fdata, pct } from '../../lib/format';
+import { brl, fdata, pct, nomeContato } from '../../lib/format';
 import { PillTipo } from '../../components/Pills';
 import { Icon } from '../../components/Icon';
 import { FormVenda } from './FormVenda';
@@ -108,15 +108,23 @@ export const Vendas: React.FC = () => {
                     </td>
                     <td className="py-3 px-3">
                       <b className="block text-ink text-sm leading-snug">
-                        {v.contatos?.nome || 'Sem nome'}
+                        {nomeContato(v.contatos)}
                       </b>
-                      <span className="text-muted text-xs">{v.contatos?.telefone}</span>
+                      {v.contatos?.nome && v.contatos?.telefone && (
+                        <span className="text-muted text-xs">{v.contatos.telefone}</span>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-xs">{v.servico}</td>
                     <td className="py-3 px-3">
                       <PillTipo tipo={v.tipo_cliente} />
                     </td>
-                    <td className="py-3 px-3 text-xs text-muted">{v.origem}</td>
+                    <td className="py-3 px-3 text-xs text-muted">
+                      {v.origem === 'Cliente antigo' ? (
+                        <span className="pill pill-warn">Cliente antigo</span>
+                      ) : (
+                        v.origem || '—'
+                      )}
+                    </td>
                     <td className="py-3 px-3 text-xs text-muted">
                       {v.perfis?.nome || '—'}
                     </td>

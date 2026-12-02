@@ -12,7 +12,6 @@ import { Clientes } from './pages/agencia/Clientes';
 import { Usuarios } from './pages/agencia/Usuarios';
 import { DashboardGeral } from './pages/cliente/DashboardGeral';
 import { Pipeline } from './pages/cliente/Pipeline';
-import { Leads } from './pages/cliente/Leads';
 import { Vendas } from './pages/cliente/Vendas';
 import { Equipe } from './pages/cliente/Equipe';
 import { FollowUp } from './pages/cliente/FollowUp';
@@ -72,7 +71,7 @@ export const App: React.FC = () => {
                 {/* Cliente */}
                 <Route path="/c/:clienteId/geral" element={<DashboardGeral />} />
                 <Route path="/c/:clienteId/pipeline" element={<Pipeline />} />
-                <Route path="/c/:clienteId/leads" element={<Leads />} />
+                <Route path="/c/:clienteId/leads" element={<Navigate to="../pipeline?view=lista" relative="path" replace />} />
                 <Route path="/c/:clienteId/orcamentos" element={<Orcamentos />} />
                 <Route path="/c/:clienteId/vendas" element={<Vendas />} />
                 <Route path="/c/:clienteId/follow-up" element={<FollowUp />} />

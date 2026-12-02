@@ -145,19 +145,7 @@ export const Shell: React.FC = () => {
               }
             >
               <Icon name="kanban" size={18} />
-              <span>Pipeline</span>
-            </NavLink>
-
-            <NavLink
-              to={`/c/${clienteAtual.id}/leads`}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 w-full p-2 rounded-[10px] text-sm font-medium transition-colors ${
-                  isActive ? 'bg-side-active text-white font-semibold' : 'hover:bg-side-hover opacity-80 hover:opacity-100'
-                }`
-              }
-            >
-              <Icon name="list" size={18} />
-              <span>Leads</span>
+              <span>Leads e Pipeline</span>
             </NavLink>
 
             <NavLink
