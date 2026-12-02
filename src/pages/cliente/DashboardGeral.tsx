@@ -146,7 +146,8 @@ export const DashboardGeral: React.FC = () => {
     // De onde vêm os leads
     const origensMap: Record<string, number> = {};
     leadsCur.forEach((l) => {
-      origensMap[l.origem] = (origensMap[l.origem] || 0) + 1;
+      const ch = l.origem || 'Não informada';
+      origensMap[ch] = (origensMap[ch] || 0) + 1;
     });
     const topOrigens = Object.entries(origensMap)
       .sort((a, b) => b[1] - a[1])

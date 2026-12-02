@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { Icon } from './Icon';
 import { useClientes, useNegociacoes } from '../queries';
-import { ini, diffDias } from '../lib/format';
+import { ini } from '../lib/format';
 import { PAPEL_LABELS } from '../lib/constantes';
 
 export const Shell: React.FC = () => {
@@ -22,9 +22,11 @@ export const Shell: React.FC = () => {
 
   const { data: negociacoes = [] } = useNegociacoes(clienteAtual?.id);
   const followUpCount = useMemo(() => {
+    const hoje = new Date().toISOString().slice(0, 10);
     return negociacoes.filter((n) => {
-      if (n.status === 'Fechou' || n.status === 'Não fechou') return false;
-      return diffDias(n.ultima_interacao) >= 3;
+      if (n.status !== 'Follow-up') return false;
+      if (!n.proximo_followup) return true;
+      return n.proximo_followup.slice(0, 10) <= hoje;
     }).length;
   }, [negociacoes]);
 
@@ -155,7 +157,19 @@ export const Shell: React.FC = () => {
               }
             >
               <Icon name="list" size={18} />
-              <span>Leads e orçamentos</span>
+              <span>Leads</span>
+            </NavLink>
+
+            <NavLink
+              to={`/c/${clienteAtual.id}/orcamentos`}
+              className={({ isActive }) =>
+                `flex items-center gap-2.5 w-full p-2 rounded-[10px] text-sm font-medium transition-colors ${
+                  isActive ? 'bg-side-active text-white font-semibold' : 'hover:bg-side-hover opacity-80 hover:opacity-100'
+                }`
+              }
+            >
+              <Icon name="calendar" size={18} />
+              <span>Orçamentos</span>
             </NavLink>
 
             <NavLink
@@ -187,6 +201,18 @@ export const Shell: React.FC = () => {
                   {followUpCount}
                 </span>
               )}
+            </NavLink>
+
+            <NavLink
+              to={`/c/${clienteAtual.id}/analises`}
+              className={({ isActive }) =>
+                `flex items-center gap-2.5 w-full p-2 rounded-[10px] text-sm font-medium transition-colors ${
+                  isActive ? 'bg-side-active text-white font-semibold' : 'hover:bg-side-hover opacity-80 hover:opacity-100'
+                }`
+              }
+            >
+              <Icon name="clock" size={18} />
+              <span>Análises</span>
             </NavLink>
 
             {!isAgenciaOuSuper && (

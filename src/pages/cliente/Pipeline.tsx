@@ -3,12 +3,13 @@ import { useParams } from 'react-router-dom';
 import { useNegociacoes, useMoverNegociacao, useClientes } from '../../queries';
 import { StatusNegociacao, Negociacao, MotivoPerda } from '../../types';
 import { STATUS_LISTA, MOTIVOS_LISTA } from '../../lib/constantes';
-import { brl, contatoTexto, diffDias } from '../../lib/format';
+import { brl, contatoTexto, diffDias, nomeContato, fdatetime, fdata } from '../../lib/format';
 import { PillStatus } from '../../components/Pills';
 import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/Modal';
 import { FormLead } from './FormLead';
 import { FormVenda } from './FormVenda';
+import { FormOrcamento } from './FormOrcamento';
 import { useToast } from '../../components/Toast';
 import { FiltroPeriodo, PeriodoState, estaNoPeriodo } from '../../components/FiltroPeriodo';
 
@@ -28,6 +29,7 @@ export const Pipeline: React.FC = () => {
   const [modalLeadOpen, setModalLeadOpen] = useState(false);
   const [modalVendaOpen, setModalVendaOpen] = useState(false);
   const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
+  const [orcamentoLeadId, setOrcamentoLeadId] = useState<string | null>(null);
 
   // Modal para fechar ou não fechar ao soltar no kanban
   const [dropAction, setDropAction] = useState<{
@@ -159,7 +161,7 @@ export const Pipeline: React.FC = () => {
       </div>
 
       {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-3 overflow-x-auto pb-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 overflow-x-auto pb-4">
         {STATUS_LISTA.map((status) => {
           const leadsDaColuna = negociacoesFiltradas.filter((n) => n.status === status);
           const totalValor = leadsDaColuna.reduce(
@@ -198,7 +200,13 @@ export const Pipeline: React.FC = () => {
                 ) : (
                   leadsDaColuna.map((neg) => {
                     const diasParado = diffDias(neg.ultima_interacao);
-                    const parado = neg.status !== 'Fechou' && neg.status !== 'Não fechou' && diasParado >= 3;
+                    const hojeIso = new Date().toISOString().slice(0, 10);
+                    const fuVencido =
+                      neg.status === 'Follow-up' &&
+                      (!neg.proximo_followup || neg.proximo_followup.slice(0, 10) <= hojeIso);
+                    const parado =
+                      fuVencido ||
+                      (neg.status !== 'Fechou' && neg.status !== 'Não fechou' && diasParado >= 3);
 
                     return (
                       <div
@@ -212,11 +220,28 @@ export const Pipeline: React.FC = () => {
                         className="card p-3 cursor-grab hover:border-accent active:cursor-grabbing transition-colors"
                       >
                         <b className="block text-sm text-ink leading-snug truncate">
-                          {neg.contatos?.nome || 'Sem nome'}
+                          {nomeContato(neg.contatos)}
                         </b>
-                        <span className="text-muted text-[11px] block truncate mb-2">
-                          {neg.servico}
+                        <span className="text-muted text-[11px] block truncate mb-1">
+                          {neg.servico || 'Serviço a definir'}
                         </span>
+
+                        {neg.status === 'Visita' && neg.visita_em && (
+                          <div className="text-[10px] text-warn bg-warn-soft px-1.5 py-0.5 rounded font-semibold inline-block mb-1">
+                            Visita: {fdatetime(neg.visita_em)}
+                          </div>
+                        )}
+
+                        {neg.status === 'Follow-up' && neg.proximo_followup && (
+                          <div
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-semibold inline-block mb-1 ${
+                              fuVencido ? 'text-bad bg-bad-soft' : 'text-muted bg-line2'
+                            }`}
+                          >
+                            {fuVencido ? 'Cobrar agora' : `Próx.: ${fdata(neg.proximo_followup)}`}
+                            {(neg.followup_count || 0) > 0 && ` · ${neg.followup_count}x`}
+                          </div>
+                        )}
 
                         <div className="flex items-center justify-between text-xs text-muted mt-2">
                           <span className="num font-bold text-ink">
@@ -255,6 +280,14 @@ export const Pipeline: React.FC = () => {
             clienteId={clienteAtual.id}
             servicos={clienteAtual.servicos}
             leadId={editingLeadId}
+            onAbrirOrcamento={(id) => setOrcamentoLeadId(id)}
+          />
+          <FormOrcamento
+            isOpen={!!orcamentoLeadId}
+            onClose={() => setOrcamentoLeadId(null)}
+            clienteId={clienteAtual.id}
+            servicos={clienteAtual.servicos}
+            defaultNegociacaoId={orcamentoLeadId}
           />
           <FormVenda
             isOpen={modalVendaOpen}

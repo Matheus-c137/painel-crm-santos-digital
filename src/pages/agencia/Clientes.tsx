@@ -28,6 +28,7 @@ export const Clientes: React.FC = () => {
   const [investimento, setInvestimento] = useState('0');
   const [meta, setMeta] = useState('0');
   const [comissao, setComissao] = useState('1');
+  const [followupDias, setFollowupDias] = useState('7');
   const [saving, setSaving] = useState(false);
 
   const isSuperadmin = perfil?.papel === 'superadmin';
@@ -70,6 +71,7 @@ export const Clientes: React.FC = () => {
     setInvestimento('0');
     setMeta('0');
     setComissao('1');
+    setFollowupDias('7');
     setModalOpen(true);
   };
 
@@ -81,6 +83,7 @@ export const Clientes: React.FC = () => {
     setInvestimento(String(c.investimento_mensal || 0));
     setMeta(String(c.meta_mensal || 0));
     setComissao(String(c.percentual_comissao ?? 1));
+    setFollowupDias(String(c.followup_dias ?? 7));
     setModalOpen(true);
   };
 
@@ -123,6 +126,7 @@ export const Clientes: React.FC = () => {
             servicos,
             investimento_mensal: Number(investimento) || 0,
             meta_mensal: Number(meta) || 0,
+            followup_dias: Math.max(1, Math.min(90, Number(followupDias) || 7)),
           })
           .eq('id', editingId);
 
@@ -148,6 +152,7 @@ export const Clientes: React.FC = () => {
             servicos,
             investimento_mensal: Number(investimento) || 0,
             meta_mensal: Number(meta) || 0,
+            followup_dias: Math.max(1, Math.min(90, Number(followupDias) || 7)),
             ativo: true,
           })
           .select()
@@ -358,23 +363,40 @@ export const Clientes: React.FC = () => {
             </div>
           </div>
 
-          {isSuperadmin && (
+          <div className="grid grid-cols-2 gap-3">
+            {isSuperadmin && (
+              <div>
+                <label className="block text-xs font-semibold text-muted mb-1" htmlFor="comissao">
+                  Sua comissão sobre o faturamento (%)
+                </label>
+                <input
+                  id="comissao"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={comissao}
+                  onChange={(e) => setComissao(e.target.value)}
+                  className="input-field text-sm"
+                />
+              </div>
+            )}
+
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1" htmlFor="comissao">
-                Sua comissão sobre o faturamento (%)
+              <label className="block text-xs font-semibold text-muted mb-1" htmlFor="followup-dias">
+                Ciclo de follow-up (dias)
               </label>
               <input
-                id="comissao"
+                id="followup-dias"
                 type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                value={comissao}
-                onChange={(e) => setComissao(e.target.value)}
+                min="1"
+                max="90"
+                value={followupDias}
+                onChange={(e) => setFollowupDias(e.target.value)}
                 className="input-field text-sm"
               />
             </div>
-          )}
+          </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <button

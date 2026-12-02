@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../../components/Modal';
-import { useSalvarNegociacao, useNegociacoes, useUsuarios } from '../../queries';
-import { StatusNegociacao, Origem, MotivoPerda } from '../../types';
-import { STATUS_LISTA, ORIGENS_LISTA, MOTIVOS_LISTA } from '../../lib/constantes';
+import { useSalvarLead, useNegociacoes, useUsuarios, useOrcamentos } from '../../queries';
+import { Origem, VisitaStatus } from '../../types';
+import { ORIGENS_LISTA } from '../../lib/constantes';
+import { brl } from '../../lib/format';
+import { PillOrcamento } from '../../components/Pills';
 import { useToast } from '../../components/Toast';
+import { Icon } from '../../components/Icon';
 
 interface FormLeadProps {
   isOpen: boolean;
@@ -11,7 +14,16 @@ interface FormLeadProps {
   clienteId: string;
   servicos: string[];
   leadId?: string | null;
+  onAbrirOrcamento?: (negociacaoId: string) => void;
 }
+
+const toLocalDatetimeInput = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 export const FormLead: React.FC<FormLeadProps> = ({
   isOpen,
@@ -19,94 +31,99 @@ export const FormLead: React.FC<FormLeadProps> = ({
   clienteId,
   servicos,
   leadId,
+  onAbrirOrcamento,
 }) => {
   const { data: negociacoes = [] } = useNegociacoes(clienteId);
   const { data: usuarios = [] } = useUsuarios(clienteId);
-  const salvarNegociacao = useSalvarNegociacao();
+  const { data: orcamentos = [] } = useOrcamentos(clienteId);
+  const salvarLead = useSalvarLead();
   const { showToast } = useToast();
 
-  const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
+  const [nome, setNome] = useState('');
   const [bairro, setBairro] = useState('');
   const [servico, setServico] = useState('');
-  const [origem, setOrigem] = useState<Origem>('Google Ads');
+  const [origem, setOrigem] = useState<string>('');
   const [responsavelId, setResponsavelId] = useState('');
-  const [status, setStatus] = useState<StatusNegociacao>('Novo');
-  const [valorOrcamento, setValorOrcamento] = useState('');
-  const [valorFechado, setValorFechado] = useState('');
-  const [dataFechamento, setDataFechamento] = useState(new Date().toISOString().slice(0, 10));
-  const [motivoPerda, setMotivoPerda] = useState<MotivoPerda>('Preço');
   const [observacoes, setObservacoes] = useState('');
+
+  // Visita presencial (opcional)
+  const [temVisita, setTemVisita] = useState(false);
+  const [visitaEm, setVisitaEm] = useState('');
+  const [visitaStatus, setVisitaStatus] = useState<VisitaStatus>('agendada');
+
   const [saving, setSaving] = useState(false);
 
+  const orcamentosDoLead = leadId
+    ? orcamentos.filter((o) => o.negociacao_id === leadId)
+    : [];
+
   useEffect(() => {
+    if (!isOpen) return;
     if (leadId) {
       const n = negociacoes.find((item) => item.id === leadId);
       if (n) {
-        setNome(n.contatos?.nome || '');
         setTelefone(n.contatos?.telefone || '');
+        setNome(n.contatos?.nome || '');
         setBairro(n.contatos?.bairro || '');
-        setServico(n.servico);
-        setOrigem(n.origem);
+        setServico(n.servico || '');
+        setOrigem(n.origem || '');
         setResponsavelId(n.responsavel_id || '');
-        setStatus(n.status);
-        setValorOrcamento(n.valor_orcamento ? String(n.valor_orcamento) : '');
-        setValorFechado(n.valor_fechado ? String(n.valor_fechado) : '');
-        setDataFechamento(n.data_fechamento || new Date().toISOString().slice(0, 10));
-        setMotivoPerda(n.motivo_perda || 'Preço');
         setObservacoes(n.observacoes || '');
+        const hasV = Boolean(n.visita_em || n.visita_status);
+        setTemVisita(hasV);
+        setVisitaEm(toLocalDatetimeInput(n.visita_em));
+        setVisitaStatus(n.visita_status || 'agendada');
       }
     } else {
-      setNome('');
       setTelefone('');
+      setNome('');
       setBairro('');
-      setServico(servicos[0] || '');
-      setOrigem('Google Ads');
+      setServico('');
+      setOrigem('');
       setResponsavelId('');
-      setStatus('Novo');
-      setValorOrcamento('');
-      setValorFechado('');
-      setDataFechamento(new Date().toISOString().slice(0, 10));
-      setMotivoPerda('Preço');
       setObservacoes('');
+      setTemVisita(false);
+      setVisitaEm('');
+      setVisitaStatus('agendada');
     }
-  }, [leadId, isOpen, negociacoes, servicos]);
+  }, [leadId, isOpen, negociacoes]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent, abrirOrcamentoDepois = false) => {
     e.preventDefault();
-    if (!nome.trim() || !telefone.trim() || !servico) {
-      showToast('Preencha os campos obrigatórios (*).');
+    if (!telefone.trim()) {
+      showToast('Informe o telefone do contato.');
       return;
     }
 
-    if (status === 'Fechou' && (!Number(valorFechado) || Number(valorFechado) <= 0)) {
-      showToast('Venda com status Fechou exige valor fechado.');
+    if (temVisita && visitaStatus === 'agendada' && !visitaEm) {
+      showToast('Informe a data e hora da visita agendada.');
       return;
     }
 
     setSaving(true);
     try {
-      await salvarNegociacao.mutateAsync({
+      const savedId = await salvarLead.mutateAsync({
         id: leadId || undefined,
         cliente_id: clienteId,
-        nome,
-        telefone,
-        bairro,
-        servico,
-        origem,
+        telefone: telefone.trim(),
+        nome: nome.trim(),
+        bairro: bairro.trim(),
+        servico: servico.trim(),
+        origem: (origem || null) as Origem | null,
         responsavel_id: responsavelId || null,
-        status,
-        valor_orcamento: Number(valorOrcamento) || 0,
-        valor_fechado: status === 'Fechou' ? Number(valorFechado) || 0 : 0,
-        data_fechamento: status === 'Fechou' ? dataFechamento : null,
-        motivo_perda: status === 'Não fechou' ? motivoPerda : null,
-        observacoes,
+        observacoes: observacoes.trim(),
+        visita_em: temVisita && visitaEm ? new Date(visitaEm).toISOString() : null,
+        visita_status: temVisita ? visitaStatus : null,
       });
 
-      showToast(leadId ? 'Negociação atualizada' : 'Lead cadastrado');
+      showToast(leadId ? 'Dados do lead atualizados' : 'Contato cadastrado');
       onClose();
+      if (abrirOrcamentoDepois && onAbrirOrcamento && savedId) {
+        onAbrirOrcamento(savedId);
+      }
     } catch (err: any) {
-      showToast(err.message || 'Erro ao salvar.');
+      showToast(err.message || 'Erro ao salvar lead.');
     } finally {
       setSaving(false);
     }
@@ -116,19 +133,20 @@ export const FormLead: React.FC<FormLeadProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={leadId ? 'Editar negociação' : 'Novo lead'}
-      subtitle="Digite o telefone com DDD. Campos com * são obrigatórios."
+      title={leadId ? 'Atualizar contato / lead' : 'Novo contato'}
+      subtitle="Apenas o telefone é obrigatório. Você pode completar nome, origem e serviço conforme a conversa evolui."
     >
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-3.5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-tel">
-              Telefone *
+              Telefone / WhatsApp *
             </label>
             <input
               id="lead-tel"
               type="text"
               required
+              autoFocus
               value={telefone}
               onChange={(e) => setTelefone(e.target.value)}
               className="input-field text-sm"
@@ -138,38 +156,42 @@ export const FormLead: React.FC<FormLeadProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-nome">
-              Nome *
+              Nome <span className="font-normal opacity-70">(opcional)</span>
             </label>
             <input
               id="lead-nome"
               type="text"
-              required
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               className="input-field text-sm"
-              placeholder="Nome do contato"
+              placeholder="Pode preencher depois"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-bairro">
-              Bairro
+            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-origem">
+              Origem <span className="font-normal opacity-70">(opcional)</span>
             </label>
-            <input
-              id="lead-bairro"
-              type="text"
-              value={bairro}
-              onChange={(e) => setBairro(e.target.value)}
+            <select
+              id="lead-origem"
+              value={origem}
+              onChange={(e) => setOrigem(e.target.value)}
               className="input-field text-sm"
-              placeholder="Ex.: Aldeota"
-            />
+            >
+              <option value="">Não informada ainda</option>
+              {ORIGENS_LISTA.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-servico">
-              Serviço *
+              O que deseja / Serviço <span className="font-normal opacity-70">(opcional)</span>
             </label>
             <select
               id="lead-servico"
@@ -177,6 +199,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
               onChange={(e) => setServico(e.target.value)}
               className="input-field text-sm"
             >
+              <option value="">A definir na conversa</option>
               {servicos.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -188,21 +211,17 @@ export const FormLead: React.FC<FormLeadProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-origem">
-              Origem *
+            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-bairro">
+              Bairro / Endereço
             </label>
-            <select
-              id="lead-origem"
-              value={origem}
-              onChange={(e) => setOrigem(e.target.value as Origem)}
+            <input
+              id="lead-bairro"
+              type="text"
+              value={bairro}
+              onChange={(e) => setBairro(e.target.value)}
               className="input-field text-sm"
-            >
-              {ORIGENS_LISTA.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
+              placeholder="Ex.: Aldeota"
+            />
           </div>
 
           <div>
@@ -225,98 +244,77 @@ export const FormLead: React.FC<FormLeadProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-status">
-              Status *
-            </label>
-            <select
-              id="lead-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as StatusNegociacao)}
-              className="input-field text-sm"
-            >
-              {STATUS_LISTA.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-orc">
-              Valor do orçamento (R$)
-            </label>
+        {/* Visita Presencial (Opcional) */}
+        <div className="p-3 rounded-xl border border-line bg-bg/40 space-y-2.5">
+          <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer select-none">
             <input
-              id="lead-orc"
-              type="number"
-              min="0"
-              step="10"
-              value={valorOrcamento}
-              onChange={(e) => setValorOrcamento(e.target.value)}
-              className="input-field text-sm"
+              type="checkbox"
+              checked={temVisita}
+              onChange={(e) => {
+                setTemVisita(e.target.checked);
+                if (e.target.checked && !visitaStatus) setVisitaStatus('agendada');
+              }}
+              className="rounded border-line"
             />
-          </div>
+            <Icon name="calendar" size={14} />
+            <span>Precisa de visita presencial antes do orçamento</span>
+          </label>
+
+          {temVisita && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-muted mb-1" htmlFor="lead-visita-em">
+                  Data e hora da visita
+                </label>
+                <input
+                  id="lead-visita-em"
+                  type="datetime-local"
+                  value={visitaEm}
+                  onChange={(e) => setVisitaEm(e.target.value)}
+                  className="input-field text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-muted mb-1" htmlFor="lead-visita-st">
+                  Situação da visita
+                </label>
+                <select
+                  id="lead-visita-st"
+                  value={visitaStatus}
+                  onChange={(e) => setVisitaStatus(e.target.value as VisitaStatus)}
+                  className="input-field text-xs"
+                >
+                  <option value="agendada">Agendada</option>
+                  <option value="realizada">Realizada</option>
+                  <option value="cancelada">Cancelada</option>
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
-        {status === 'Fechou' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-good-soft/30 rounded-lg border border-good/20">
-            <div>
-              <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-fech">
-                Valor fechado (R$) *
-              </label>
-              <input
-                id="lead-fech"
-                type="number"
-                min="1"
-                step="10"
-                required
-                value={valorFechado}
-                onChange={(e) => setValorFechado(e.target.value)}
-                className="input-field text-sm"
-              />
+        {/* Orçamentos vinculados (ao editar) */}
+        {leadId && orcamentosDoLead.length > 0 && (
+          <div className="p-3 rounded-xl border border-line bg-bg/40 space-y-1.5">
+            <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+              Orçamentos deste lead ({orcamentosDoLead.length})
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-dtfech">
-                Data do fechamento *
-              </label>
-              <input
-                id="lead-dtfech"
-                type="date"
-                required
-                max={new Date().toISOString().slice(0, 10)}
-                value={dataFechamento}
-                onChange={(e) => setDataFechamento(e.target.value)}
-                className="input-field text-sm"
-              />
-            </div>
-          </div>
-        )}
-
-        {status === 'Não fechou' && (
-          <div className="p-3 bg-bad-soft/30 rounded-lg border border-bad/20">
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-motivo">
-              Motivo de não ter fechado *
-            </label>
-            <select
-              id="lead-motivo"
-              value={motivoPerda}
-              onChange={(e) => setMotivoPerda(e.target.value as MotivoPerda)}
-              className="input-field text-sm"
-            >
-              {MOTIVOS_LISTA.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            {orcamentosDoLead.map((o) => (
+              <div key={o.id} className="flex items-center justify-between text-xs py-1">
+                <span className="truncate text-ink">{o.descricao || 'Orçamento'}</span>
+                <div className="flex items-center gap-2 flex-none">
+                  <span className="num font-bold text-ink">{brl(o.valor)}</span>
+                  <PillOrcamento status={o.status} />
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
         <div>
           <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-obs">
-            Observações
+            Anotações da conversa
           </label>
           <textarea
             id="lead-obs"
@@ -324,16 +322,33 @@ export const FormLead: React.FC<FormLeadProps> = ({
             value={observacoes}
             onChange={(e) => setObservacoes(e.target.value)}
             className="input-field text-sm"
+            placeholder="Detalhes do que o cliente precisa, medidas, preferências..."
           />
         </div>
 
-        <div className="flex justify-end gap-2 pt-3 border-t border-line">
-          <button type="button" onClick={onClose} className="btn btn-sm">
-            Cancelar
-          </button>
-          <button type="submit" disabled={saving} className="btn btn-sm btn-primary">
-            {saving ? 'Salvando...' : 'Salvar'}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
+          {onAbrirOrcamento ? (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={(e) => handleSubmit(e, true)}
+              className="btn btn-sm"
+              title="Salva o contato e abre a tela para gerar um orçamento"
+            >
+              <Icon name="money" size={14} /> Salvar e gerar orçamento
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="btn btn-sm">
+              Cancelar
+            </button>
+            <button type="submit" disabled={saving} className="btn btn-sm btn-primary">
+              {saving ? 'Salvando...' : 'Salvar'}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>

@@ -1,6 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { Cliente, Negociacao, Perfil, StatusNegociacao, Origem, MotivoPerda } from '../types';
+import {
+  Cliente,
+  Negociacao,
+  Perfil,
+  Orcamento,
+  FollowUpItem,
+  StatusNegociacao,
+  StatusOrcamento,
+  VisitaStatus,
+  ResultadoFollowUp,
+  Origem,
+  MotivoPerda,
+} from '../types';
 
 export const useClientes = () => {
   return useQuery({
@@ -13,7 +25,6 @@ export const useClientes = () => {
 
       if (error) throw error;
 
-      // Buscar comissão separada se for superadmin (se não tiver permissão o RLS bloqueia e retorna vazio)
       const { data: comissoes } = await supabase
         .from('comissao_config')
         .select('cliente_id, percentual');
@@ -50,6 +61,49 @@ export const useNegociacoes = (clienteId?: string) => {
   });
 };
 
+export const useOrcamentos = (clienteId?: string) => {
+  return useQuery({
+    queryKey: ['orcamentos', clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('orcamentos')
+        .select(`
+          *,
+          negociacoes (
+            *,
+            contatos (*),
+            perfis (*)
+          )
+        `)
+        .eq('cliente_id', clienteId!)
+        .order('criado_em', { ascending: false })
+        .limit(10000);
+
+      if (error) throw error;
+      return (data || []) as Orcamento[];
+    },
+  });
+};
+
+export const useFollowUps = (clienteId?: string) => {
+  return useQuery({
+    queryKey: ['followups', clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('followups')
+        .select('*')
+        .eq('cliente_id', clienteId!)
+        .order('criado_em', { ascending: false })
+        .limit(10000);
+
+      if (error) throw error;
+      return (data || []) as FollowUpItem[];
+    },
+  });
+};
+
 export const useUsuarios = (clienteId?: string | null) => {
   return useQuery({
     queryKey: ['usuarios', clienteId],
@@ -61,6 +115,45 @@ export const useUsuarios = (clienteId?: string | null) => {
       const { data, error } = await query;
       if (error) throw error;
       return (data || []) as Perfil[];
+    },
+  });
+};
+
+export const useSalvarLead = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      id?: string;
+      cliente_id: string;
+      nome?: string;
+      telefone: string;
+      bairro?: string;
+      servico?: string;
+      origem?: Origem | null;
+      responsavel_id?: string | null;
+      observacoes?: string;
+      visita_em?: string | null;
+      visita_status?: VisitaStatus | null;
+    }) => {
+      const { data, error } = await supabase.rpc('salvar_lead', {
+        p_id: payload.id || null,
+        p_cliente_id: payload.cliente_id,
+        p_nome: payload.nome || '',
+        p_telefone: payload.telefone,
+        p_bairro: payload.bairro || '',
+        p_servico: payload.servico || '',
+        p_origem: payload.origem || null,
+        p_responsavel_id: payload.responsavel_id || null,
+        p_observacoes: payload.observacoes || '',
+        p_visita_em: payload.visita_em || null,
+        p_visita_status: payload.visita_status || null,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
     },
   });
 };
@@ -105,6 +198,7 @@ export const useSalvarNegociacao = () => {
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
     },
   });
 };
@@ -141,6 +235,7 @@ export const useRegistrarVendaDireta = () => {
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
     },
   });
 };
@@ -168,6 +263,122 @@ export const useMoverNegociacao = () => {
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+    },
+  });
+};
+
+export const useSalvarOrcamento = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      id?: string;
+      cliente_id: string;
+      negociacao_id: string;
+      descricao: string;
+      valor: number;
+      status: StatusOrcamento;
+      motivo_perda?: MotivoPerda | null;
+      observacoes?: string;
+    }) => {
+      if (payload.id) {
+        const { data, error } = await supabase
+          .from('orcamentos')
+          .update({
+            descricao: payload.descricao,
+            valor: payload.valor,
+            status: payload.status,
+            motivo_perda:
+              payload.status === 'Perdido' || payload.status === 'Cancelado'
+                ? payload.motivo_perda || null
+                : null,
+            observacoes: payload.observacoes || '',
+          })
+          .eq('id', payload.id)
+          .select()
+          .single();
+        if (error) throw error;
+        return data;
+      } else {
+        const { data, error } = await supabase
+          .from('orcamentos')
+          .insert({
+            cliente_id: payload.cliente_id,
+            negociacao_id: payload.negociacao_id,
+            descricao: payload.descricao,
+            valor: payload.valor,
+            status: payload.status,
+            motivo_perda:
+              payload.status === 'Perdido' || payload.status === 'Cancelado'
+                ? payload.motivo_perda || null
+                : null,
+            observacoes: payload.observacoes || '',
+          })
+          .select()
+          .single();
+        if (error) throw error;
+        return data;
+      }
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+    },
+  });
+};
+
+export const useExcluirOrcamento = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { id: string; cliente_id: string }) => {
+      const { error } = await supabase.from('orcamentos').delete().eq('id', payload.id);
+      if (error) throw error;
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+    },
+  });
+};
+
+export const useRegistrarFollowUp = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      negociacao_id: string;
+      cliente_id: string;
+      resultado: ResultadoFollowUp;
+      observacao?: string;
+      proximo?: string | null;
+    }) => {
+      const { error } = await supabase.rpc('registrar_followup', {
+        p_negociacao_id: payload.negociacao_id,
+        p_resultado: payload.resultado,
+        p_observacao: payload.observacao || '',
+        p_proximo: payload.proximo || null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['followups', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+    },
+  });
+};
+
+export const useDefinirFollowUpDias = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { cliente_id: string; dias: number }) => {
+      const { error } = await supabase.rpc('definir_followup_dias', {
+        p_cliente_id: payload.cliente_id,
+        p_dias: payload.dias,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['clientes'] });
     },
   });
 };
@@ -191,4 +402,3 @@ export const useRegistrarInteracao = () => {
     },
   });
 };
-

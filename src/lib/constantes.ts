@@ -1,12 +1,44 @@
-import { StatusNegociacao, Origem, MotivoPerda, Papel } from '../types';
+import {
+  StatusNegociacao,
+  StatusOrcamento,
+  ResultadoFollowUp,
+  VisitaStatus,
+  Origem,
+  MotivoPerda,
+  Papel,
+} from '../types';
 
 export const STATUS_LISTA: StatusNegociacao[] = [
   'Novo',
+  'Visita',
   'Orçamento',
-  'Negociando',
+  'Follow-up',
   'Fechou',
   'Não fechou',
 ];
+
+export const STATUS_ORCAMENTO_LISTA: StatusOrcamento[] = [
+  'Rascunho',
+  'Pendente',
+  'Enviado',
+  'Em negociação',
+  'Aprovado',
+  'Perdido',
+  'Cancelado',
+];
+
+export const RESULTADOS_FOLLOWUP: ResultadoFollowUp[] = [
+  'Sem resposta',
+  'Respondeu, vai pensar',
+  'Renegociando',
+  'Pediu para retornar depois',
+];
+
+export const VISITA_STATUS_LABELS: Record<VisitaStatus, string> = {
+  agendada: 'Agendada',
+  realizada: 'Realizada',
+  cancelada: 'Cancelada',
+};
 
 export const ORIGENS_LISTA: Origem[] = [
   'Google Ads',

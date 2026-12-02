@@ -1,16 +1,31 @@
 import React from 'react';
-import { StatusNegociacao, TipoCliente } from '../types';
+import { StatusNegociacao, StatusOrcamento, TipoCliente } from '../types';
 
 export const PillStatus: React.FC<{ status: StatusNegociacao }> = ({ status }) => {
   const styles: Record<StatusNegociacao, string> = {
     Novo: 'pill-info',
+    Visita: 'pill-warn',
     Orçamento: 'pill-warn',
-    Negociando: 'pill-acc',
+    'Follow-up': 'pill-acc',
     Fechou: 'pill-good',
     'Não fechou': 'pill-bad',
   };
 
-  return <span className={`pill ${styles[status]}`}>{status}</span>;
+  return <span className={`pill ${styles[status] || 'pill-n'}`}>{status}</span>;
+};
+
+export const PillOrcamento: React.FC<{ status: StatusOrcamento }> = ({ status }) => {
+  const styles: Record<StatusOrcamento, string> = {
+    Rascunho: 'pill-n',
+    Pendente: 'pill-warn',
+    Enviado: 'pill-info',
+    'Em negociação': 'pill-acc',
+    Aprovado: 'pill-good',
+    Perdido: 'pill-bad',
+    Cancelado: 'pill-n',
+  };
+
+  return <span className={`pill ${styles[status] || 'pill-n'}`}>{status}</span>;
 };
 
 export const PillTipo: React.FC<{ tipo: TipoCliente }> = ({ tipo }) => {

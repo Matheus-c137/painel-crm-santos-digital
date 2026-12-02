@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useNegociacoes, useClientes } from '../../queries';
 import { STATUS_LISTA } from '../../lib/constantes';
-import { brl, fdata, digits } from '../../lib/format';
+import { brl, fdata, fdatetime, digits, nomeContato } from '../../lib/format';
 import { PillStatus, PillTipo } from '../../components/Pills';
 import { Icon } from '../../components/Icon';
 import { FormLead } from './FormLead';
 import { FormVenda } from './FormVenda';
+import { FormOrcamento } from './FormOrcamento';
 import { FiltroPeriodo, PeriodoState, estaNoPeriodo } from '../../components/FiltroPeriodo';
 
 export const Leads: React.FC = () => {
@@ -24,6 +25,7 @@ export const Leads: React.FC = () => {
   const [modalLeadOpen, setModalLeadOpen] = useState(false);
   const [modalVendaOpen, setModalVendaOpen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [orcamentoLeadId, setOrcamentoLeadId] = useState<string | null>(null);
 
   // Filtragem
   const q = busca.trim().toLowerCase();
@@ -125,15 +127,20 @@ export const Leads: React.FC = () => {
                     </td>
                     <td className="py-3 px-3">
                       <b className="block text-ink text-sm leading-snug">
-                        {l.contatos?.nome || 'Sem nome'}
+                        {nomeContato(l.contatos)}
                       </b>
                       <span className="text-muted text-xs">
                         {l.contatos?.bairro && `${l.contatos.bairro} · `}
-                        {l.contatos?.telefone}
+                        {l.contatos?.nome ? l.contatos?.telefone : ''}
                       </span>
+                      {l.visita_status === 'agendada' && l.visita_em && (
+                        <span className="block text-[10px] text-warn font-semibold mt-0.5">
+                          Visita: {fdatetime(l.visita_em)}
+                        </span>
+                      )}
                     </td>
-                    <td className="py-3 px-3 text-xs">{l.servico}</td>
-                    <td className="py-3 px-3 text-xs text-muted">{l.origem}</td>
+                    <td className="py-3 px-3 text-xs">{l.servico || '—'}</td>
+                    <td className="py-3 px-3 text-xs text-muted">{l.origem || '—'}</td>
                     <td className="py-3 px-3">
                       <PillTipo tipo={l.tipo_cliente} />
                     </td>
@@ -162,6 +169,13 @@ export const Leads: React.FC = () => {
                         </a>
                       )}
                       <button
+                        onClick={() => setOrcamentoLeadId(l.id)}
+                        className="btn btn-sm"
+                        title="Gerar orçamento para este lead"
+                      >
+                        Orçamento
+                      </button>
+                      <button
                         onClick={() => {
                           setSelectedLeadId(l.id);
                           setModalLeadOpen(true);
@@ -187,6 +201,14 @@ export const Leads: React.FC = () => {
             clienteId={clienteAtual.id}
             servicos={clienteAtual.servicos}
             leadId={selectedLeadId}
+            onAbrirOrcamento={(id) => setOrcamentoLeadId(id)}
+          />
+          <FormOrcamento
+            isOpen={!!orcamentoLeadId}
+            onClose={() => setOrcamentoLeadId(null)}
+            clienteId={clienteAtual.id}
+            servicos={clienteAtual.servicos}
+            defaultNegociacaoId={orcamentoLeadId}
           />
           <FormVenda
             isOpen={modalVendaOpen}
