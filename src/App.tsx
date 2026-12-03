@@ -10,6 +10,7 @@ import { Shell } from './components/Shell';
 import { Login } from './pages/auth/Login';
 import { Clientes } from './pages/agencia/Clientes';
 import { Usuarios } from './pages/agencia/Usuarios';
+import { McpIntegracao } from './pages/agencia/McpIntegracao';
 import { DashboardGeral } from './pages/cliente/DashboardGeral';
 import { Pipeline } from './pages/cliente/Pipeline';
 import { Vendas } from './pages/cliente/Vendas';
@@ -67,6 +68,7 @@ export const App: React.FC = () => {
                 {/* Agência */}
                 <Route path="/agencia/clientes" element={<Clientes />} />
                 <Route path="/agencia/usuarios" element={<Usuarios />} />
+                <Route path="/agencia/mcp" element={<McpIntegracao />} />
 
                 {/* Cliente */}
                 <Route path="/c/:clienteId/geral" element={<DashboardGeral />} />

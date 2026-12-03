@@ -88,6 +88,20 @@ export const Shell: React.FC = () => {
               <span>Usuários e acessos</span>
             </NavLink>
 
+            {perfil?.papel === 'superadmin' && (
+              <NavLink
+                to="/agencia/mcp"
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 w-full p-2 rounded-[10px] text-sm font-medium transition-colors ${
+                    isActive ? 'bg-side-active text-white font-semibold' : 'hover:bg-side-hover opacity-80 hover:opacity-100'
+                  }`
+                }
+              >
+                <Icon name="bell" size={18} />
+                <span>Integrações MCP</span>
+              </NavLink>
+            )}
+
             <div className="text-[10.5px] uppercase tracking-wider text-side-muted font-semibold px-2 py-1 mt-3">
               Painel do Cliente
             </div>
