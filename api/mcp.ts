@@ -931,15 +931,16 @@ export default async function handler(req: any, res: any) {
     let tokensAtivos = 0;
     try {
       const sbDiag = getSupabaseAdmin();
-      const { count, error } = await sbDiag
+      const { data, error, status } = await sbDiag
         .from('mcp_tokens')
-        .select('id', { count: 'exact', head: true })
-        .eq('ativo', true);
+        .select('id')
+        .eq('ativo', true)
+        .limit(50);
       if (error) {
-        dbError = error.message;
+        dbError = `[HTTP ${status}] ${error.code || ''} ${error.message || JSON.stringify(error)}`;
       } else {
         dbOk = true;
-        tokensAtivos = count ?? 0;
+        tokensAtivos = (data || []).length;
       }
     } catch (e: any) {
       dbError = e.message;
