@@ -926,12 +926,34 @@ export default async function handler(req: any, res: any) {
 
   // Healthcheck / diagnóstico rápido via GET
   if (req.method === 'GET') {
+    let dbOk = false;
+    let dbError: string | null = null;
+    let tokensAtivos = 0;
+    try {
+      const sbDiag = getSupabaseAdmin();
+      const { count, error } = await sbDiag
+        .from('mcp_tokens')
+        .select('id', { count: 'exact', head: true })
+        .eq('ativo', true);
+      if (error) {
+        dbError = error.message;
+      } else {
+        dbOk = true;
+        tokensAtivos = count ?? 0;
+      }
+    } catch (e: any) {
+      dbError = e.message;
+    }
+
     return res.status(200).json({
       ok: true,
       server: SERVER_INFO,
       protocol: 'MCP Streamable HTTP (JSON-RPC 2.0)',
       tools_count: TOOLS.length,
       env_ready: Boolean((process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) && process.env.SUPABASE_SERVICE_ROLE_KEY),
+      db_ok: dbOk,
+      tokens_ativos: tokensAtivos,
+      db_error: dbError,
     });
   }
 
@@ -979,7 +1001,15 @@ export default async function handler(req: any, res: any) {
       .eq('token_hash', hash)
       .maybeSingle();
 
-    if (eTok || !tok || !tok.ativo) {
+    if (eTok) {
+      return res.status(500).json({
+        jsonrpc: '2.0',
+        id: req.body?.id ?? null,
+        error: { code: -32000, message: `Erro ao consultar mcp_tokens no Supabase: ${eTok.message}` },
+      });
+    }
+
+    if (!tok || !tok.ativo) {
       return res.status(401).json({
         jsonrpc: '2.0',
         id: req.body?.id ?? null,
