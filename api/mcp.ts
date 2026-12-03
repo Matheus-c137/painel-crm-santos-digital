@@ -950,13 +950,16 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  // Autenticação do token Superadmin
+  // Autenticação do token Superadmin (Header Bearer, query ?token= ou path /api/mcp/<token>)
   const authHeader = String(req.headers?.authorization || '');
   const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
     ? authHeader.slice(7).trim()
     : '';
   const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
-  const token = bearerToken || queryToken;
+  const urlPath = String(req.url || '').split('?')[0];
+  const pathMatch = urlPath.match(/\/api\/mcp\/([^/]+)$/);
+  const pathToken = pathMatch ? decodeURIComponent(pathMatch[1]).trim() : '';
+  const token = bearerToken || queryToken || pathToken;
 
   if (!token) {
     return res.status(401).json({

@@ -195,7 +195,9 @@ export const McpIntegracao: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['mcp_tokens'] });
   };
 
-  const urlComToken = tokenRecemCriado ? `${endpointUrl}?token=${tokenRecemCriado}` : `${endpointUrl}?token=SEU_TOKEN_AQUI`;
+  const urlComToken = tokenRecemCriado
+    ? `${endpointUrl}/${tokenRecemCriado}`
+    : `${endpointUrl}/SEU_TOKEN_AQUI`;
 
   const configClaudeCode = JSON.stringify(
     {
