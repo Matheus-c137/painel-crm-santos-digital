@@ -9,7 +9,7 @@ interface AuthContextType {
   perfil: Perfil | null;
   loading: boolean;
   signOut: () => Promise<void>;
-  refreshPerfil: () => Promise<void>;
+  refreshPerfil: (userId?: string) => Promise<Perfil | null>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -18,7 +18,7 @@ const AuthContext = createContext<AuthContextType>({
   perfil: null,
   loading: true,
   signOut: async () => {},
-  refreshPerfil: async () => {},
+  refreshPerfil: async () => null,
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -27,7 +27,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchPerfil = async (userId: string) => {
+  const fetchPerfil = async (userId: string): Promise<Perfil | null> => {
     try {
       const { data, error } = await supabase
         .from('perfis')
@@ -38,37 +38,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error) {
         console.error('Erro ao buscar perfil:', error.message);
         setPerfil(null);
-      } else {
-        setPerfil(data);
+        return null;
       }
+      setPerfil(data);
+      return data;
     } catch (err) {
       console.error(err);
+      return null;
     }
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchPerfil(session.user.id).finally(() => setLoading(false));
+    let mounted = true;
+
+    const carregarSessao = async (sess: Session | null) => {
+      if (!mounted) return;
+      setSession(sess);
+      setUser(sess?.user ?? null);
+
+      if (sess?.user) {
+        await fetchPerfil(sess.user.id);
       } else {
+        setPerfil(null);
+      }
+
+      if (mounted) {
+        setLoading(false);
+      }
+    };
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      carregarSessao(session);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!mounted) return;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+
+      if (nextSession?.user) {
+        setLoading(true);
+        fetchPerfil(nextSession.user.id).finally(() => {
+          if (mounted) setLoading(false);
+        });
+      } else {
+        setPerfil(null);
         setLoading(false);
       }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchPerfil(session.user.id);
-      } else {
-        setPerfil(null);
-      }
-      setLoading(false);
-    });
-
     return () => {
+      mounted = false;
       subscription.unsubscribe();
     };
   }, []);
@@ -80,10 +100,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPerfil(null);
   };
 
-  const refreshPerfil = async () => {
-    if (user) {
-      await fetchPerfil(user.id);
-    }
+  const refreshPerfil = async (userId?: string): Promise<Perfil | null> => {
+    const id = userId || user?.id;
+    if (!id) return null;
+    return await fetchPerfil(id);
   };
 
   return (

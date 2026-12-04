@@ -30,9 +30,15 @@ const queryClient = new QueryClient({
 
 // Componente que decide o destino inicial baseado no perfil logado
 const RootRedirect: React.FC = () => {
-  const { perfil, loading } = useAuth();
+  const { user, perfil, loading } = useAuth();
 
-  if (loading) return null;
+  if (loading || (user && !perfil)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg text-muted text-sm">
+        Carregando painel...
+      </div>
+    );
+  }
 
   if (perfil?.papel === 'superadmin' || perfil?.papel === 'agencia') {
     return <Navigate to="/agencia/clientes" replace />;

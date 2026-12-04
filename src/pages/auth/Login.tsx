@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../auth/AuthContext';
@@ -9,7 +9,14 @@ export const Login: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { refreshPerfil } = useAuth();
+  const { user, perfil, loading: authLoading, refreshPerfil } = useAuth();
+
+  // Se já existir sessão salva no navegador, entra direto no painel
+  useEffect(() => {
+    if (!authLoading && user && perfil) {
+      navigate('/', { replace: true });
+    }
+  }, [authLoading, user, perfil, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -18,7 +25,7 @@ export const Login: React.FC = () => {
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: email.trim(),
         password,
       });
 
@@ -28,8 +35,12 @@ export const Login: React.FC = () => {
       }
 
       if (data.user) {
-        await refreshPerfil();
-        navigate('/');
+        const p = await refreshPerfil(data.user.id);
+        if (!p) {
+          setErrorMsg('Perfil não encontrado para este usuário. Fale com o administrador.');
+          return;
+        }
+        navigate('/', { replace: true });
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Erro inesperado ao realizar login.');
@@ -69,7 +80,9 @@ export const Login: React.FC = () => {
             </label>
             <input
               id="email"
+              name="email"
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -84,7 +97,9 @@ export const Login: React.FC = () => {
             </label>
             <input
               id="password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
