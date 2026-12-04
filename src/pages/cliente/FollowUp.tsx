@@ -636,8 +636,8 @@ export const FollowUp: React.FC = () => {
                 <input
                   id="fu-val"
                   type="number"
-                  min="1"
-                  step="10"
+                  min="0.01"
+                  step="0.01"
                   required
                   value={valorFechado}
                   onChange={(e) => setValorFechado(e.target.value)}

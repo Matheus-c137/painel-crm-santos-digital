@@ -35,6 +35,7 @@ export const Pipeline: React.FC = () => {
   const [modalVendaOpen, setModalVendaOpen] = useState(false);
   const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
   const [orcamentoLeadId, setOrcamentoLeadId] = useState<string | null>(null);
+  const [editingOrcamentoId, setEditingOrcamentoId] = useState<string | null>(null);
 
   // Modal para fechar ou não fechar ao soltar no kanban
   const [dropAction, setDropAction] = useState<{
@@ -467,13 +468,20 @@ export const Pipeline: React.FC = () => {
             clienteId={clienteAtual.id}
             servicos={clienteAtual.servicos}
             leadId={editingLeadId}
-            onAbrirOrcamento={(id) => setOrcamentoLeadId(id)}
+            onAbrirOrcamento={(negId, orcId) => {
+              setOrcamentoLeadId(negId);
+              setEditingOrcamentoId(orcId || null);
+            }}
           />
           <FormOrcamento
             isOpen={!!orcamentoLeadId}
-            onClose={() => setOrcamentoLeadId(null)}
+            onClose={() => {
+              setOrcamentoLeadId(null);
+              setEditingOrcamentoId(null);
+            }}
             clienteId={clienteAtual.id}
             servicos={clienteAtual.servicos}
+            orcamentoId={editingOrcamentoId}
             defaultNegociacaoId={orcamentoLeadId}
           />
           <FormVenda
@@ -511,8 +519,8 @@ export const Pipeline: React.FC = () => {
                   id="val-fech"
                   type="number"
                   required
-                  min="1"
-                  step="10"
+                  min="0.01"
+                  step="0.01"
                   value={valorFechado}
                   onChange={(e) => setValorFechado(e.target.value)}
                   className="input-field text-sm"

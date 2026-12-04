@@ -46,3 +46,10 @@ create policy "superadmin_mcp_logs"
   for select
   to authenticated
   using (eh_superadmin());
+
+-- Garantir permissões para o papel service_role (usado pelo /api/mcp na Vercel)
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+

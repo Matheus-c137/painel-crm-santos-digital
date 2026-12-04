@@ -2,10 +2,12 @@ import { Contato } from '../types';
 
 export const brl = (v?: number | null) => {
   if (v == null || isNaN(v)) return '—';
+  const temCentavos = Math.abs(v % 1) > 0.001;
   return v.toLocaleString('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: temCentavos ? 2 : 0,
+    maximumFractionDigits: temCentavos ? 2 : 0,
   });
 };
 

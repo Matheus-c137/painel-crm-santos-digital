@@ -179,12 +179,12 @@ export const FormOrcamento: React.FC<FormOrcamentoProps> = ({
               id="orc-val"
               type="number"
               min="0"
-              step="10"
+              step="0.01"
               required
               value={valor}
               onChange={(e) => setValor(e.target.value)}
               className="input-field text-sm"
-              placeholder="Ex.: 1800"
+              placeholder="Ex.: 1854,35"
             />
           </div>
 

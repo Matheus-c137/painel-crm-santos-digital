@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../../components/Modal';
-import { useSalvarLead, useNegociacoes, useUsuarios, useOrcamentos } from '../../queries';
+import { useSalvarLead, useNegociacoes, useUsuarios, useOrcamentos, useExcluirOrcamento } from '../../queries';
 import { Origem, VisitaStatus } from '../../types';
 import { ORIGENS_LISTA } from '../../lib/constantes';
 import { brl } from '../../lib/format';
@@ -14,7 +14,7 @@ interface FormLeadProps {
   clienteId: string;
   servicos: string[];
   leadId?: string | null;
-  onAbrirOrcamento?: (negociacaoId: string) => void;
+  onAbrirOrcamento?: (negociacaoId: string, orcamentoId?: string) => void;
 }
 
 const toLocalDatetimeInput = (iso?: string | null) => {
@@ -37,6 +37,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
   const { data: usuarios = [] } = useUsuarios(clienteId);
   const { data: orcamentos = [] } = useOrcamentos(clienteId);
   const salvarLead = useSalvarLead();
+  const excluirOrcamento = useExcluirOrcamento();
   const { showToast } = useToast();
 
   const [telefone, setTelefone] = useState('');
@@ -296,19 +297,67 @@ export const FormLead: React.FC<FormLeadProps> = ({
 
         {/* Orçamentos vinculados (ao editar) */}
         {leadId && orcamentosDoLead.length > 0 && (
-          <div className="p-3 rounded-xl border border-line bg-bg/40 space-y-1.5">
-            <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">
-              Orçamentos deste lead ({orcamentosDoLead.length})
-            </div>
-            {orcamentosDoLead.map((o) => (
-              <div key={o.id} className="flex items-center justify-between text-xs py-1">
-                <span className="truncate text-ink">{o.descricao || 'Orçamento'}</span>
-                <div className="flex items-center gap-2 flex-none">
-                  <span className="num font-bold text-ink">{brl(o.valor)}</span>
-                  <PillOrcamento status={o.status} />
-                </div>
+          <div className="p-3 rounded-xl border border-line bg-bg/40 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+                Orçamentos deste lead ({orcamentosDoLead.length})
               </div>
-            ))}
+              <span className="text-[10px] text-muted">Edite para atualizar valor ou serviço sem duplicar</span>
+            </div>
+            <div className="divide-y divide-line2">
+              {orcamentosDoLead.map((o) => (
+                <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 text-xs py-1.5">
+                  <div className="min-w-0">
+                    <span className="truncate text-ink font-medium block">
+                      {o.descricao || 'Orçamento'}
+                    </span>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="num font-bold text-ink">{brl(o.valor)}</span>
+                      {o.foi_renegociado && o.valor_inicial > 0 && o.valor_inicial !== o.valor && (
+                        <span className="text-[10px] text-muted line-through num">
+                          {brl(o.valor_inicial)}
+                        </span>
+                      )}
+                      <PillOrcamento status={o.status} />
+                      {o.foi_renegociado && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-gold-soft text-gold font-semibold">
+                          Renegociado
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 flex-none">
+                    {onAbrirOrcamento && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onAbrirOrcamento(leadId, o.id);
+                        }}
+                        className="btn btn-sm"
+                      >
+                        Editar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Remover o orçamento "${o.descricao || 'Orçamento'}" (${brl(o.valor)})?`)) return;
+                        try {
+                          await excluirOrcamento.mutateAsync({ id: o.id, cliente_id: clienteId });
+                          showToast('Orçamento removido');
+                        } catch (err: any) {
+                          showToast(err.message || 'Erro ao remover orçamento.');
+                        }
+                      }}
+                      className="btn btn-sm btn-danger"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
