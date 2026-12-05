@@ -4,6 +4,7 @@ import { useRegistrarVendaDireta, useUsuarios, useContatos } from '../../queries
 import { nomeContato, digits } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
+import { useAuth } from '../../auth/AuthContext';
 
 interface FormVendaProps {
   isOpen: boolean;
@@ -20,8 +21,17 @@ export const FormVenda: React.FC<FormVendaProps> = ({
 }) => {
   const { data: usuarios = [] } = useUsuarios(clienteId);
   const { data: contatos = [] } = useContatos(clienteId);
+  const { perfil } = useAuth();
   const registrarVenda = useRegistrarVendaDireta();
   const { showToast } = useToast();
+
+  const responsavelPadrao = useMemo(() => {
+    const ativos = usuarios.filter((u) => u.status === 'ativo');
+    if (ativos.length === 1) return ativos[0].id;
+    if (perfil?.id && ativos.some((u) => u.id === perfil.id)) return perfil.id;
+    if (usuarios.length === 1) return usuarios[0].id;
+    return '';
+  }, [usuarios, perfil?.id]);
 
   // 'cadastrado' = já existe no sistema | 'externo' = cliente antigo de outro sistema
   const [modo, setModo] = useState<'cadastrado' | 'externo'>('cadastrado');
@@ -51,9 +61,9 @@ export const FormVenda: React.FC<FormVendaProps> = ({
     setServico(servicos[0] || '');
     setValor('');
     setData(new Date().toISOString().slice(0, 10));
-    setResponsavelId('');
+    setResponsavelId(responsavelPadrao);
     setObservacoes('');
-  }, [isOpen, servicos, contatos.length]);
+  }, [isOpen, servicos, contatos.length, responsavelPadrao]);
 
   const contatosFiltrados = useMemo(() => {
     const q = buscaContato.trim().toLowerCase();

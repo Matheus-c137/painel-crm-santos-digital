@@ -7,6 +7,7 @@ import { brl, digits, fdata, nomeContato } from '../../lib/format';
 import { PillOrcamento, PillStatus } from '../../components/Pills';
 import { useToast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
+import { useAuth } from '../../auth/AuthContext';
 
 const normalizarTel = (t?: string | null) => {
   const d = digits(t);
@@ -49,9 +50,18 @@ export const FormLead: React.FC<FormLeadProps> = ({
   const { data: negociacoes = [] } = useNegociacoes(clienteId);
   const { data: usuarios = [] } = useUsuarios(clienteId);
   const { data: orcamentos = [] } = useOrcamentos(clienteId);
+  const { perfil } = useAuth();
   const salvarLead = useSalvarLead();
   const excluirOrcamento = useExcluirOrcamento();
   const { showToast } = useToast();
+
+  const responsavelPadrao = useMemo(() => {
+    const ativos = usuarios.filter((u) => u.status === 'ativo');
+    if (ativos.length === 1) return ativos[0].id;
+    if (perfil?.id && ativos.some((u) => u.id === perfil.id)) return perfil.id;
+    if (usuarios.length === 1) return usuarios[0].id;
+    return '';
+  }, [usuarios, perfil?.id]);
 
   const [activeLeadId, setActiveLeadId] = useState<string | null>(leadId || null);
   const [telefone, setTelefone] = useState('');
@@ -137,13 +147,13 @@ export const FormLead: React.FC<FormLeadProps> = ({
       setBairro('');
       setServico('');
       setOrigem('');
-      setResponsavelId('');
+      setResponsavelId(responsavelPadrao);
       setObservacoes('');
       setTemVisita(false);
       setVisitaEm('');
       setVisitaStatus('agendada');
     }
-  }, [activeLeadId, isOpen, negociacoes]);
+  }, [activeLeadId, isOpen, negociacoes, responsavelPadrao]);
 
   const handleSubmit = async (e: React.FormEvent, abrirOrcamentoDepois = false) => {
     e.preventDefault();
