@@ -1,12 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from '../../components/Modal';
 import { useSalvarLead, useNegociacoes, useUsuarios, useOrcamentos, useExcluirOrcamento } from '../../queries';
 import { Origem, VisitaStatus } from '../../types';
 import { ORIGENS_LISTA } from '../../lib/constantes';
-import { brl } from '../../lib/format';
-import { PillOrcamento } from '../../components/Pills';
+import { brl, digits, fdata, nomeContato } from '../../lib/format';
+import { PillOrcamento, PillStatus } from '../../components/Pills';
 import { useToast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
+
+const normalizarTel = (t?: string | null) => {
+  const d = digits(t);
+  if (d.length >= 12 && d.startsWith('55')) return d.slice(2);
+  return d;
+};
+
+const normalizarTexto = (s?: string | null) =>
+  String(s || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
 interface FormLeadProps {
   isOpen: boolean;
@@ -40,6 +53,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
   const excluirOrcamento = useExcluirOrcamento();
   const { showToast } = useToast();
 
+  const [activeLeadId, setActiveLeadId] = useState<string | null>(leadId || null);
   const [telefone, setTelefone] = useState('');
   const [nome, setNome] = useState('');
   const [bairro, setBairro] = useState('');
@@ -55,14 +69,55 @@ export const FormLead: React.FC<FormLeadProps> = ({
 
   const [saving, setSaving] = useState(false);
 
-  const orcamentosDoLead = leadId
-    ? orcamentos.filter((o) => o.negociacao_id === leadId)
+  // Sincronizar activeLeadId quando o modal abre ou muda a prop leadId
+  useEffect(() => {
+    if (isOpen) {
+      setActiveLeadId(leadId || null);
+    }
+  }, [isOpen, leadId]);
+
+  const orcamentosDoLead = activeLeadId
+    ? orcamentos.filter((o) => o.negociacao_id === activeLeadId)
     : [];
+
+  // Detecção de duplicidade em tempo real (apenas ao criar novo lead)
+  const duplicidade = useMemo(() => {
+    if (activeLeadId) return null;
+    const telNorm = normalizarTel(telefone);
+    const nomeNorm = normalizarTexto(nome);
+
+    if (telNorm.length >= 8) {
+      const mesmoTel = negociacoes.filter(
+        (n) => normalizarTel(n.contatos?.telefone) === telNorm
+      );
+      if (mesmoTel.length > 0) {
+        const aberto = mesmoTel.find((n) => n.status !== 'Fechou' && n.status !== 'Não fechou');
+        if (aberto) {
+          return { tipo: 'tel_aberto' as const, lead: aberto, totalCompras: mesmoTel.filter((n) => n.status === 'Fechou').length };
+        }
+        return { tipo: 'tel_historico' as const, lead: mesmoTel[0], totalCompras: mesmoTel.filter((n) => n.status === 'Fechou').length };
+      }
+    }
+
+    if (nomeNorm.length >= 4) {
+      const mesmoNomeAberto = negociacoes.find(
+        (n) =>
+          n.status !== 'Fechou' &&
+          n.status !== 'Não fechou' &&
+          normalizarTexto(n.contatos?.nome) === nomeNorm
+      );
+      if (mesmoNomeAberto) {
+        return { tipo: 'nome_aberto' as const, lead: mesmoNomeAberto, totalCompras: 0 };
+      }
+    }
+
+    return null;
+  }, [activeLeadId, telefone, nome, negociacoes]);
 
   useEffect(() => {
     if (!isOpen) return;
-    if (leadId) {
-      const n = negociacoes.find((item) => item.id === leadId);
+    if (activeLeadId) {
+      const n = negociacoes.find((item) => item.id === activeLeadId);
       if (n) {
         setTelefone(n.contatos?.telefone || '');
         setNome(n.contatos?.nome || '');
@@ -88,12 +143,17 @@ export const FormLead: React.FC<FormLeadProps> = ({
       setVisitaEm('');
       setVisitaStatus('agendada');
     }
-  }, [leadId, isOpen, negociacoes]);
+  }, [activeLeadId, isOpen, negociacoes]);
 
   const handleSubmit = async (e: React.FormEvent, abrirOrcamentoDepois = false) => {
     e.preventDefault();
     if (!telefone.trim()) {
       showToast('Informe o telefone do contato.');
+      return;
+    }
+
+    if (!activeLeadId && duplicidade?.tipo === 'tel_aberto') {
+      showToast('Este telefone já tem um lead em andamento. Clique em "Abrir ficha existente" para evitar duplicidade.');
       return;
     }
 
@@ -105,7 +165,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
     setSaving(true);
     try {
       const savedId = await salvarLead.mutateAsync({
-        id: leadId || undefined,
+        id: activeLeadId || undefined,
         cliente_id: clienteId,
         telefone: telefone.trim(),
         nome: nome.trim(),
@@ -118,7 +178,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
         visita_status: temVisita ? visitaStatus : null,
       });
 
-      showToast(leadId ? 'Dados do lead atualizados' : 'Contato cadastrado');
+      showToast(activeLeadId ? 'Dados do lead atualizados' : 'Contato cadastrado');
       onClose();
       if (abrirOrcamentoDepois && onAbrirOrcamento && savedId) {
         onAbrirOrcamento(savedId);
@@ -134,7 +194,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={leadId ? 'Atualizar contato / lead' : 'Novo contato'}
+      title={activeLeadId ? 'Atualizar contato / lead' : 'Novo contato'}
       subtitle="Apenas o telefone é obrigatório. Você pode completar nome, origem e serviço conforme a conversa evolui."
     >
       <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-3.5">
@@ -169,6 +229,72 @@ export const FormLead: React.FC<FormLeadProps> = ({
             />
           </div>
         </div>
+
+        {/* Alerta de duplicidade */}
+        {duplicidade?.tipo === 'tel_aberto' && (
+          <div className="p-3 rounded-xl border border-bad/40 bg-bad-soft/30 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-bad font-bold">
+                Telefone já cadastrado com atendimento em andamento!
+              </div>
+              <PillStatus status={duplicidade.lead.status} />
+            </div>
+            <div className="text-ink">
+              <b>{nomeContato(duplicidade.lead.contatos)}</b>
+              {duplicidade.lead.servico ? ` · ${duplicidade.lead.servico}` : ''} · aberto em{' '}
+              {fdata(duplicidade.lead.data_abertura)}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveLeadId(duplicidade.lead.id)}
+                className="btn btn-sm btn-primary"
+              >
+                Abrir ficha existente
+              </button>
+            </div>
+          </div>
+        )}
+
+        {duplicidade?.tipo === 'tel_historico' && (
+          <div className="p-3 rounded-xl border border-gold/40 bg-gold-soft/30 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <b className="text-ink block">
+                Cliente já cadastrado ({duplicidade.totalCompras > 0 ? `${duplicidade.totalCompras} compra(s) anterior(es)` : 'atendimento anterior encerrado'})
+              </b>
+              <span className="text-muted">
+                {nomeContato(duplicidade.lead.contatos)}
+                {duplicidade.lead.contatos?.bairro ? ` · ${duplicidade.lead.contatos.bairro}` : ''} — você pode abrir uma nova negociação de retorno.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (duplicidade.lead.contatos?.nome) setNome(duplicidade.lead.contatos.nome);
+                if (duplicidade.lead.contatos?.bairro) setBairro(duplicidade.lead.contatos.bairro);
+                if (!origem) setOrigem('Cliente antigo');
+              }}
+              className="btn btn-sm flex-none"
+            >
+              Preencher dados
+            </button>
+          </div>
+        )}
+
+        {duplicidade?.tipo === 'nome_aberto' && (
+          <div className="p-2.5 rounded-xl border border-warn/40 bg-warn-soft/30 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="text-ink">
+              Já existe um lead em andamento com esse nome (<b>{duplicidade.lead.contatos?.telefone}</b>).
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveLeadId(duplicidade.lead.id)}
+              className="btn btn-sm flex-none"
+            >
+              Abrir ficha existente
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
@@ -296,7 +422,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
         </div>
 
         {/* Orçamentos vinculados (ao editar) */}
-        {leadId && orcamentosDoLead.length > 0 && (
+        {activeLeadId && orcamentosDoLead.length > 0 && (
           <div className="p-3 rounded-xl border border-line bg-bg/40 space-y-2">
             <div className="flex items-center justify-between">
               <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">
@@ -332,7 +458,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
                         type="button"
                         onClick={() => {
                           onClose();
-                          onAbrirOrcamento(leadId, o.id);
+                          onAbrirOrcamento(activeLeadId, o.id);
                         }}
                         className="btn btn-sm"
                       >
@@ -379,7 +505,7 @@ export const FormLead: React.FC<FormLeadProps> = ({
           {onAbrirOrcamento ? (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || duplicidade?.tipo === 'tel_aberto'}
               onClick={(e) => handleSubmit(e, true)}
               className="btn btn-sm"
               title="Salva o contato e abre a tela para gerar um orçamento"
@@ -394,7 +520,11 @@ export const FormLead: React.FC<FormLeadProps> = ({
             <button type="button" onClick={onClose} className="btn btn-sm">
               Cancelar
             </button>
-            <button type="submit" disabled={saving} className="btn btn-sm btn-primary">
+            <button
+              type="submit"
+              disabled={saving || duplicidade?.tipo === 'tel_aberto'}
+              className="btn btn-sm btn-primary"
+            >
               {saving ? 'Salvando...' : 'Salvar'}
             </button>
           </div>

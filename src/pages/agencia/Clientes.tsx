@@ -108,6 +108,20 @@ export const Clientes: React.FC = () => {
       showToast('Informe o nome da empresa.');
       return;
     }
+    const norm = (s: string) =>
+      s
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+    const duplicado = clientes.find(
+      (c) => c.id !== editingId && norm(c.nome) === norm(nome)
+    );
+    if (duplicado) {
+      showToast(`Já existe um cliente cadastrado com o nome "${duplicado.nome}".`);
+      return;
+    }
     const servicos = servicosStr.split(',').map((s) => s.trim()).filter(Boolean);
     if (!servicos.length) {
       showToast('Informe ao menos um serviço.');

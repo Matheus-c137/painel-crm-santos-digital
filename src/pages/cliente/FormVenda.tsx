@@ -73,6 +73,21 @@ export const FormVenda: React.FC<FormVendaProps> = ({
     [contatos, contatoSelecionadoId]
   );
 
+  // No modo "externo", detecta se o telefone já está cadastrado no sistema
+  const contatoDuplicadoExterno = useMemo(() => {
+    if (modo !== 'externo') return null;
+    const d = digits(telefone);
+    const norm = d.length >= 12 && d.startsWith('55') ? d.slice(2) : d;
+    if (norm.length < 8) return null;
+    return (
+      contatos.find((c) => {
+        const cd = c.telefone_digitos || digits(c.telefone);
+        const cnorm = cd.length >= 12 && cd.startsWith('55') ? cd.slice(2) : cd;
+        return cnorm === norm;
+      }) || null
+    );
+  }, [modo, telefone, contatos]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(valor);
@@ -268,6 +283,24 @@ export const FormVenda: React.FC<FormVendaProps> = ({
                 placeholder="Ex.: Aldeota"
               />
             </div>
+
+            {contatoDuplicadoExterno && (
+              <div className="p-2.5 rounded-lg border border-warn/40 bg-warn-soft/30 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="text-ink">
+                  Este telefone já está cadastrado como <b>{nomeContato(contatoDuplicadoExterno)}</b>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModo('cadastrado');
+                    setContatoSelecionadoId(contatoDuplicadoExterno.id);
+                  }}
+                  className="btn btn-sm btn-primary flex-none"
+                >
+                  Usar cadastro existente
+                </button>
+              </div>
+            )}
           </div>
         )}
 
