@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   useNegociacoes,
+  useFollowUps,
   useClientes,
   useUsuarios,
   useRegistrarFollowUp,
@@ -15,6 +16,8 @@ import { brl, diffDias, contatoTexto, digits, fdata, nomeContato } from '../../l
 import { RESULTADOS_FOLLOWUP, MOTIVOS_LISTA } from '../../lib/constantes';
 import { Negociacao, ResultadoFollowUp, MotivoPerda } from '../../types';
 import { FormLead } from './FormLead';
+import { FormOrcamento } from './FormOrcamento';
+import { PillStatus } from '../../components/Pills';
 import { useToast } from '../../components/Toast';
 import { FiltroPeriodo, PeriodoState, estaNoPeriodo } from '../../components/FiltroPeriodo';
 
@@ -33,6 +36,7 @@ export const FollowUp: React.FC = () => {
   const { data: clientes = [] } = useClientes();
   const clienteAtual = clientes.find((c) => c.id === clienteId);
   const { data: negociacoes = [], isLoading } = useNegociacoes(clienteId);
+  const { data: followups = [] } = useFollowUps(clienteId);
   const { data: usuarios = [] } = useUsuarios(clienteId);
 
   const registrarFollowUp = useRegistrarFollowUp();
@@ -54,11 +58,13 @@ export const FollowUp: React.FC = () => {
   const [busca, setBusca] = useState('');
   const [filtroResponsavel, setFiltroResponsavel] = useState('todos');
   const [filtroUrgencia, setFiltroUrgencia] = useState<'todos' | 'pendentes' | 'no_prazo'>('todos');
+  const [filtroTipoLead, setFiltroTipoLead] = useState<'todos' | 'com_orcamento' | 'sem_orcamento'>('todos');
   const [periodo, setPeriodo] = useState<PeriodoState>({ tipo: 'todos' });
 
-  // Modal de editar lead
+  // Modal de editar lead e gerar orçamento
   const [modalLeadOpen, setModalLeadOpen] = useState(false);
   const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
+  const [orcamentoLeadId, setOrcamentoLeadId] = useState<string | null>(null);
 
   // Modal de registrar follow-up feito
   const [fuModalLead, setFuModalLead] = useState<Negociacao | null>(null);
@@ -77,9 +83,17 @@ export const FollowUp: React.FC = () => {
 
   const hojeIso = new Date().toISOString().slice(0, 10);
 
+  const getDataAlvo = (n: Negociacao) => {
+    if (n.proximo_followup) return n.proximo_followup.slice(0, 10);
+    if (n.status === 'Follow-up') return hojeIso;
+    const base = new Date(n.ultima_interacao.slice(0, 10) + 'T12:00:00Z');
+    base.setUTCDate(base.getUTCDate() + cicloDiasAtual);
+    return base.toISOString().slice(0, 10);
+  };
+
   // Calcula situação do prazo de follow-up
   const getSituacao = (n: Negociacao) => {
-    const alvo = n.proximo_followup || somarDias(0);
+    const alvo = getDataAlvo(n);
     const atraso = diffDias(alvo); // > 0 atrasado, 0 hoje, < 0 falta X dias
     if (atraso > 0) {
       return {
@@ -109,16 +123,18 @@ export const FollowUp: React.FC = () => {
     };
   };
 
-  // 1. Todos os leads na etapa Follow-up (só saem quando Fechou ou Não fechou)
+  // 1. Todos os leads em aberto (com orçamento enviado OU sem resposta antes do orçamento)
+  // Só saem daqui quando marcados como Fechou ou Não fechou
   const filaFollowUp = useMemo(() => {
     return negociacoes
-      .filter((n) => n.status === 'Follow-up' && estaNoPeriodo(n.data_abertura, periodo))
-      .sort((a, b) => {
-        const pa = a.proximo_followup || hojeIso;
-        const pb = b.proximo_followup || hojeIso;
-        return pa.localeCompare(pb);
-      });
-  }, [negociacoes, periodo, hojeIso]);
+      .filter(
+        (n) =>
+          n.status !== 'Fechou' &&
+          n.status !== 'Não fechou' &&
+          estaNoPeriodo(n.data_abertura, periodo)
+      )
+      .sort((a, b) => getDataAlvo(a).localeCompare(getDataAlvo(b)));
+  }, [negociacoes, periodo, hojeIso, cicloDiasAtual]);
 
   const filaFiltrada = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -127,11 +143,14 @@ export const FollowUp: React.FC = () => {
       const sit = getSituacao(n);
       if (filtroUrgencia === 'pendentes' && !sit.urgente) return false;
       if (filtroUrgencia === 'no_prazo' && sit.urgente) return false;
+      const temOrcamento = (n.valor_orcamento || 0) > 0;
+      if (filtroTipoLead === 'com_orcamento' && !temOrcamento) return false;
+      if (filtroTipoLead === 'sem_orcamento' && temOrcamento) return false;
       if (!q) return true;
       const texto = `${n.contatos?.nome || ''} ${n.contatos?.telefone || ''} ${n.servico || ''}`.toLowerCase();
       return texto.includes(q);
     });
-  }, [filaFollowUp, filtroResponsavel, filtroUrgencia, busca]);
+  }, [filaFollowUp, filtroResponsavel, filtroUrgencia, filtroTipoLead, busca]);
 
   // 2. Clientes para reativação (compras fechadas há >= 90 dias sem lead aberto)
   const clientesReativacao = useMemo(() => {
@@ -176,6 +195,45 @@ export const FollowUp: React.FC = () => {
   const totalFila = filaFollowUp.length;
   const totalUrgentes = filaFollowUp.filter((n) => getSituacao(n).urgente).length;
   const valorEmFollowUp = filaFollowUp.reduce((acc, n) => acc + (n.valor_orcamento || 0), 0);
+
+  // Mapa rápido de negociações para cruzar com o histórico de follow-ups
+  const negMap = useMemo(() => {
+    const m = new Map<string, Negociacao>();
+    negociacoes.forEach((n) => m.set(n.id, n));
+    return m;
+  }, [negociacoes]);
+
+  // 3. Histórico de follow-ups feitos agrupados por dia (para saber quantos foram feitos por dia e com quem)
+  const followupsFeitosPeriodo = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return followups.filter((f) => {
+      if (!estaNoPeriodo(f.data, periodo)) return false;
+      const neg = negMap.get(f.negociacao_id);
+      if (filtroResponsavel !== 'todos' && neg?.responsavel_id !== filtroResponsavel && f.criado_por !== filtroResponsavel) {
+        return false;
+      }
+      if (!q) return true;
+      const texto = `${neg?.contatos?.nome || ''} ${neg?.contatos?.telefone || ''} ${neg?.servico || ''} ${f.resultado} ${f.observacao || ''}`.toLowerCase();
+      return texto.includes(q);
+    });
+  }, [followups, periodo, busca, filtroResponsavel, negMap]);
+
+  const feitosHoje = useMemo(
+    () => followups.filter((f) => f.data.slice(0, 10) === hojeIso).length,
+    [followups, hojeIso]
+  );
+
+  const historicoPorDia = useMemo(() => {
+    const grupos: Record<string, typeof followupsFeitosPeriodo> = {};
+    followupsFeitosPeriodo.forEach((f) => {
+      const dia = f.data.slice(0, 10);
+      if (!grupos[dia]) grupos[dia] = [];
+      grupos[dia].push(f);
+    });
+    return Object.entries(grupos)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dia, itens]) => ({ dia, itens }));
+  }, [followupsFeitosPeriodo]);
 
   const handleSalvarCiclo = async () => {
     if (!clienteId) return;
@@ -257,7 +315,10 @@ export const FollowUp: React.FC = () => {
     const saudacao = nome ? `Olá ${nome}!` : 'Olá!';
     const emp = clienteAtual?.nome || 'nossa equipe';
     const serv = n.servico ? ` sobre ${n.servico}` : '';
-    const msg = `${saudacao} Tudo bem? Aqui é da ${emp}. Passando para saber se conseguiu avaliar o orçamento${serv}. Posso ajudar com alguma dúvida?`;
+    const temOrc = (n.valor_orcamento || 0) > 0;
+    const msg = temOrc
+      ? `${saudacao} Tudo bem? Aqui é da ${emp}. Passando para saber se conseguiu avaliar o orçamento${serv}. Posso ajudar com alguma dúvida?`
+      : `${saudacao} Tudo bem? Aqui é da ${emp}. Passando para retomar nosso atendimento${serv} e montar o seu orçamento sem compromisso!`;
     return `https://api.whatsapp.com/send?phone=${ddi}&text=${encodeURIComponent(msg)}`;
   };
 
@@ -273,7 +334,7 @@ export const FollowUp: React.FC = () => {
             )}
           </div>
           <p className="text-muted text-xs mt-1">
-            Leads com orçamento enviado permanecem aqui em ciclo de <b>{cicloDiasAtual} dias</b> até
+            Todos os leads em aberto (com orçamento enviado ou sem resposta inicial) permanecem aqui em ciclo de <b>{cicloDiasAtual} dias</b> até
             você marcar como <b>Fechou</b> ou <b>Perdeu</b>.
           </p>
         </div>
@@ -314,11 +375,11 @@ export const FollowUp: React.FC = () => {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
         <div className="card p-4">
           <div className="text-xs text-muted font-medium">Em follow-up ativo</div>
           <div className="text-xl font-extrabold text-ink num mt-1">{totalFila}</div>
-          <div className="text-[11px] text-muted mt-0.5">orçamentos aguardando decisão</div>
+          <div className="text-[11px] text-muted mt-0.5">com ou sem orçamento</div>
         </div>
 
         <div className="card p-4">
@@ -326,7 +387,15 @@ export const FollowUp: React.FC = () => {
           <div className={`text-xl font-extrabold num mt-1 ${totalUrgentes > 0 ? 'text-bad' : 'text-good'}`}>
             {totalUrgentes}
           </div>
-          <div className="text-[11px] text-muted mt-0.5">precisam de retorno visual imediato</div>
+          <div className="text-[11px] text-muted mt-0.5">precisam de retorno imediato</div>
+        </div>
+
+        <div className="card p-4">
+          <div className="text-xs text-muted font-medium">Feitos hoje</div>
+          <div className="text-xl font-extrabold text-good num mt-1">{feitosHoje}</div>
+          <div className="text-[11px] text-muted mt-0.5">
+            {followupsFeitosPeriodo.length} no período selecionado
+          </div>
         </div>
 
         <div className="card p-4">
@@ -335,7 +404,7 @@ export const FollowUp: React.FC = () => {
           <div className="text-[11px] text-muted mt-0.5">receita em aberto na fila</div>
         </div>
 
-        <div className="card p-4">
+        <div className="card p-4 col-span-2 lg:col-span-1">
           <div className="text-xs text-muted font-medium">Clientes para reativar</div>
           <div className="text-xl font-extrabold text-ink num mt-1">{clientesReativacao.length}</div>
           <div className="text-[11px] text-muted mt-0.5">última compra há 90+ dias</div>
@@ -343,12 +412,18 @@ export const FollowUp: React.FC = () => {
       </div>
 
       {/* Abas */}
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex flex-wrap items-center gap-2 mb-4">
         <button
           onClick={() => setSearchParams({ tab: 'fila' })}
           className={`chip ${activeTab === 'fila' ? 'active' : ''}`}
         >
           Fila de Follow-up ({totalFila})
+        </button>
+        <button
+          onClick={() => setSearchParams({ tab: 'historico' })}
+          className={`chip ${activeTab === 'historico' ? 'active' : ''}`}
+        >
+          Feitos por dia ({followupsFeitosPeriodo.length})
         </button>
         <button
           onClick={() => setSearchParams({ tab: 'reativacao' })}
@@ -410,6 +485,27 @@ export const FollowUp: React.FC = () => {
                     No prazo
                   </button>
                 </div>
+
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => setFiltroTipoLead('todos')}
+                    className={`chip ${filtroTipoLead === 'todos' ? 'active' : ''}`}
+                  >
+                    Todos os leads
+                  </button>
+                  <button
+                    onClick={() => setFiltroTipoLead('sem_orcamento')}
+                    className={`chip ${filtroTipoLead === 'sem_orcamento' ? 'active' : ''}`}
+                  >
+                    Sem orçamento
+                  </button>
+                  <button
+                    onClick={() => setFiltroTipoLead('com_orcamento')}
+                    className={`chip ${filtroTipoLead === 'com_orcamento' ? 'active' : ''}`}
+                  >
+                    Com orçamento
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -449,6 +545,10 @@ export const FollowUp: React.FC = () => {
                           {nomeContato(n.contatos)}
                         </button>
                         <span className={`pill ${sit.badgeClass}`}>{sit.label}</span>
+                        <PillStatus status={n.status} />
+                        {!(n.valor_orcamento > 0) && (
+                          <span className="pill pill-info">Sem orçamento</span>
+                        )}
                         <span className="pill pill-n">
                           {tentativas === 0
                             ? 'Nenhum follow-up ainda'
@@ -481,6 +581,15 @@ export const FollowUp: React.FC = () => {
                           <Icon name="chat" size={14} /> WhatsApp
                         </a>
                       )}
+                      {!(n.valor_orcamento > 0) && (
+                        <button
+                          onClick={() => setOrcamentoLeadId(n.id)}
+                          className="btn btn-sm"
+                          title="Gerar orçamento para este lead"
+                        >
+                          Orçamento
+                        </button>
+                      )}
                       <button
                         onClick={() => abrirModalFollowUp(n)}
                         className="btn btn-sm btn-primary"
@@ -507,6 +616,81 @@ export const FollowUp: React.FC = () => {
                       >
                         Perdeu
                       </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : activeTab === 'historico' ? (
+          !historicoPorDia.length ? (
+            <div className="text-center py-10 text-muted text-xs">
+              Nenhum follow-up registrado neste período. Quando você clicar em <b>Follow-up feito</b>,
+              ele fica registrado aqui com a data e o nome do cliente.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {historicoPorDia.map(({ dia, itens }) => {
+                const labelDia =
+                  dia === hojeIso ? `Hoje (${fdata(dia)})` : fdata(dia);
+                return (
+                  <div key={dia} className="rounded-xl border border-line overflow-hidden">
+                    <div className="flex items-center justify-between px-3.5 py-2 bg-bg/70 border-b border-line2">
+                      <b className="text-xs text-ink">{labelDia}</b>
+                      <span className="pill pill-good">
+                        {itens.length === 1
+                          ? '1 follow-up feito'
+                          : `${itens.length} follow-ups feitos`}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-line2">
+                      {itens.map((f) => {
+                        const neg = negMap.get(f.negociacao_id);
+                        const tel = neg?.contatos?.telefone;
+                        return (
+                          <div
+                            key={f.id}
+                            className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-bg/40"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (neg) {
+                                      setEditingLeadId(neg.id);
+                                      setModalLeadOpen(true);
+                                    }
+                                  }}
+                                  className="font-bold text-ink hover:text-accent text-left"
+                                >
+                                  {neg ? nomeContato(neg.contatos) : 'Contato'}
+                                </button>
+                                <span className="pill pill-n">{f.resultado}</span>
+                                {neg && <PillStatus status={neg.status} />}
+                              </div>
+                              <div className="text-muted flex flex-wrap gap-x-3">
+                                {neg?.contatos?.nome && tel && <span>{tel}</span>}
+                                {neg?.servico && <span>{neg.servico}</span>}
+                                {f.observacao && <span className="text-ink">“{f.observacao}”</span>}
+                              </div>
+                            </div>
+                            <div className="text-[11px] text-muted flex items-center gap-2 flex-none">
+                              {f.proximo_em && <span>Próximo: {fdata(f.proximo_em)}</span>}
+                              {tel && (
+                                <a
+                                  href={`https://wa.me/55${digits(tel)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="btn btn-sm"
+                                >
+                                  <Icon name="chat" size={13} />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -695,13 +879,23 @@ export const FollowUp: React.FC = () => {
       </Modal>
 
       {clienteAtual && (
-        <FormLead
-          isOpen={modalLeadOpen}
-          onClose={() => setModalLeadOpen(false)}
-          clienteId={clienteAtual.id}
-          servicos={clienteAtual.servicos}
-          leadId={editingLeadId}
-        />
+        <>
+          <FormLead
+            isOpen={modalLeadOpen}
+            onClose={() => setModalLeadOpen(false)}
+            clienteId={clienteAtual.id}
+            servicos={clienteAtual.servicos}
+            leadId={editingLeadId}
+            onAbrirOrcamento={(negId) => setOrcamentoLeadId(negId)}
+          />
+          <FormOrcamento
+            isOpen={!!orcamentoLeadId}
+            onClose={() => setOrcamentoLeadId(null)}
+            clienteId={clienteAtual.id}
+            servicos={clienteAtual.servicos}
+            defaultNegociacaoId={orcamentoLeadId}
+          />
+        </>
       )}
     </div>
   );

@@ -23,12 +23,19 @@ export const Shell: React.FC = () => {
   const { data: negociacoes = [] } = useNegociacoes(clienteAtual?.id);
   const followUpCount = useMemo(() => {
     const hoje = new Date().toISOString().slice(0, 10);
+    const cicloDias = clienteAtual?.followup_dias ?? 7;
     return negociacoes.filter((n) => {
-      if (n.status !== 'Follow-up') return false;
-      if (!n.proximo_followup) return true;
-      return n.proximo_followup.slice(0, 10) <= hoje;
+      if (n.status === 'Fechou' || n.status === 'Não fechou') return false;
+      if (n.proximo_followup) {
+        return n.proximo_followup.slice(0, 10) <= hoje;
+      }
+      if (n.status === 'Follow-up') return true;
+      // Leads em Novo, Visita ou Orçamento sem retorno dentro do ciclo
+      const base = new Date(n.ultima_interacao.slice(0, 10) + 'T12:00:00Z');
+      base.setUTCDate(base.getUTCDate() + cicloDias);
+      return base.toISOString().slice(0, 10) <= hoje;
     }).length;
-  }, [negociacoes]);
+  }, [negociacoes, clienteAtual?.followup_dias]);
 
   const handleClienteSelect = (cid: string) => {
     if (!cid) {
