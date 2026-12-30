@@ -406,6 +406,37 @@ export const useDefinirFollowUpDias = () => {
   });
 };
 
+export const useAtualizarCategoriasCliente = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      cliente_id: string;
+      servicos?: string[];
+      origens?: string[];
+      renomear_servico_de?: string;
+      renomear_servico_para?: string;
+      renomear_origem_de?: string;
+      renomear_origem_para?: string;
+    }) => {
+      const { error } = await supabase.rpc('atualizar_categorias_cliente', {
+        p_cliente_id: payload.cliente_id,
+        p_servicos: payload.servicos ?? null,
+        p_origens: payload.origens ?? null,
+        p_renomear_servico_de: payload.renomear_servico_de ?? null,
+        p_renomear_servico_para: payload.renomear_servico_para ?? null,
+        p_renomear_origem_de: payload.renomear_origem_de ?? null,
+        p_renomear_origem_para: payload.renomear_origem_para ?? null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['clientes'] });
+      queryClient.invalidateQueries({ queryKey: ['negociacoes', vars.cliente_id] });
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', vars.cliente_id] });
+    },
+  });
+};
+
 export const useRegistrarInteracao = () => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -199,7 +199,7 @@ const TOOLS = [
               servico: { type: 'string' },
               origem: {
                 type: 'string',
-                enum: ['Google Ads', 'Google Maps', 'Site', 'Meta Ads', 'Instagram', 'Indicação', 'Ligação', 'Cliente antigo'],
+                description: 'Canal de origem do lead (livre, ex.: Google Ads, Instagram, Indicação, etc.).',
               },
               responsavel_id: { type: 'string' },
               observacoes: { type: 'string' },

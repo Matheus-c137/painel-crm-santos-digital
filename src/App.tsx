@@ -18,6 +18,7 @@ import { Equipe } from './pages/cliente/Equipe';
 import { FollowUp } from './pages/cliente/FollowUp';
 import { Orcamentos } from './pages/cliente/Orcamentos';
 import { Analises } from './pages/cliente/Analises';
+import { Categorias } from './pages/cliente/Categorias';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -84,6 +85,7 @@ export const App: React.FC = () => {
                 <Route path="/c/:clienteId/vendas" element={<Vendas />} />
                 <Route path="/c/:clienteId/follow-up" element={<FollowUp />} />
                 <Route path="/c/:clienteId/analises" element={<Analises />} />
+                <Route path="/c/:clienteId/categorias" element={<Categorias />} />
                 <Route path="/c/:clienteId/equipe" element={<Equipe />} />
               </Route>
 

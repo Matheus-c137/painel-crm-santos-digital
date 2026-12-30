@@ -15,15 +15,7 @@ export type ResultadoFollowUp =
   | 'Respondeu, vai pensar'
   | 'Renegociando'
   | 'Pediu para retornar depois';
-export type Origem =
-  | 'Google Ads'
-  | 'Google Maps'
-  | 'Site'
-  | 'Meta Ads'
-  | 'Instagram'
-  | 'Indicação'
-  | 'Ligação'
-  | 'Cliente antigo';
+export type Origem = string;
 export type MotivoPerda =
   | 'Preço'
   | 'Só pesquisando'
@@ -39,6 +31,7 @@ export interface Cliente {
   segmento: string;
   ativo: boolean;
   servicos: string[];
+  origens?: string[];
   investimento_mensal: number;
   meta_mensal: number;
   followup_dias?: number;

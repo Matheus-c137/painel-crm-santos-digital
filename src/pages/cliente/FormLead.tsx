@@ -1,6 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from '../../components/Modal';
-import { useSalvarLead, useNegociacoes, useUsuarios, useOrcamentos, useExcluirOrcamento } from '../../queries';
+import {
+  useSalvarLead,
+  useNegociacoes,
+  useUsuarios,
+  useOrcamentos,
+  useExcluirOrcamento,
+  useClientes,
+  useAtualizarCategoriasCliente,
+} from '../../queries';
 import { Origem, VisitaStatus } from '../../types';
 import { ORIGENS_LISTA } from '../../lib/constantes';
 import { brl, digits, fdata, nomeContato } from '../../lib/format';
@@ -50,9 +58,11 @@ export const FormLead: React.FC<FormLeadProps> = ({
   const { data: negociacoes = [] } = useNegociacoes(clienteId);
   const { data: usuarios = [] } = useUsuarios(clienteId);
   const { data: orcamentos = [] } = useOrcamentos(clienteId);
+  const { data: clientes = [] } = useClientes();
   const { perfil } = useAuth();
   const salvarLead = useSalvarLead();
   const excluirOrcamento = useExcluirOrcamento();
+  const atualizarCategorias = useAtualizarCategoriasCliente();
   const { showToast } = useToast();
 
   const responsavelPadrao = useMemo(() => {
@@ -76,6 +86,73 @@ export const FormLead: React.FC<FormLeadProps> = ({
   const [temVisita, setTemVisita] = useState(false);
   const [visitaEm, setVisitaEm] = useState('');
   const [visitaStatus, setVisitaStatus] = useState<VisitaStatus>('agendada');
+
+  const clienteAtual = clientes.find((c) => c.id === clienteId);
+  const listaOrigens = useMemo(() => {
+    const base =
+      clienteAtual?.origens && clienteAtual.origens.length > 0
+        ? clienteAtual.origens
+        : ORIGENS_LISTA;
+    if (origem && !base.includes(origem)) return [...base, origem];
+    return base;
+  }, [clienteAtual?.origens, origem]);
+
+  const listaServicos = useMemo(() => {
+    const base = clienteAtual?.servicos || servicos || [];
+    if (servico && !base.includes(servico)) return [...base, servico];
+    return base;
+  }, [clienteAtual?.servicos, servicos, servico]);
+
+  // Criação rápida inline de nova origem / novo serviço
+  const [criandoOrigem, setCriandoOrigem] = useState(false);
+  const [novaOrigemTxt, setNovaOrigemTxt] = useState('');
+  const [criandoServico, setCriandoServico] = useState(false);
+  const [novoServicoTxt, setNovoServicoTxt] = useState('');
+
+  const handleCriarOrigemRapida = async () => {
+    const limpo = novaOrigemTxt.trim();
+    if (!limpo) return;
+    const base =
+      clienteAtual?.origens && clienteAtual.origens.length > 0
+        ? clienteAtual.origens
+        : ORIGENS_LISTA;
+    if (!base.some((o) => normalizarTexto(o) === normalizarTexto(limpo))) {
+      try {
+        await atualizarCategorias.mutateAsync({
+          cliente_id: clienteId,
+          origens: [...base, limpo],
+        });
+        showToast(`Origem "${limpo}" salva!`);
+      } catch (err: any) {
+        showToast(err.message || 'Erro ao salvar nova origem.');
+        return;
+      }
+    }
+    setOrigem(limpo);
+    setNovaOrigemTxt('');
+    setCriandoOrigem(false);
+  };
+
+  const handleCriarServicoRapido = async () => {
+    const limpo = novoServicoTxt.trim();
+    if (!limpo) return;
+    const base = clienteAtual?.servicos || servicos || [];
+    if (!base.some((s) => normalizarTexto(s) === normalizarTexto(limpo))) {
+      try {
+        await atualizarCategorias.mutateAsync({
+          cliente_id: clienteId,
+          servicos: [...base, limpo],
+        });
+        showToast(`Serviço "${limpo}" salvo!`);
+      } catch (err: any) {
+        showToast(err.message || 'Erro ao salvar novo serviço.');
+        return;
+      }
+    }
+    setServico(limpo);
+    setNovoServicoTxt('');
+    setCriandoServico(false);
+  };
 
   const [saving, setSaving] = useState(false);
 
@@ -308,41 +385,119 @@ export const FormLead: React.FC<FormLeadProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-origem">
-              Origem <span className="font-normal opacity-70">(opcional)</span>
-            </label>
-            <select
-              id="lead-origem"
-              value={origem}
-              onChange={(e) => setOrigem(e.target.value)}
-              className="input-field text-sm"
-            >
-              <option value="">Não informada ainda</option>
-              {ORIGENS_LISTA.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-muted" htmlFor="lead-origem">
+                Origem <span className="font-normal opacity-70">(opcional)</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setCriandoOrigem((v) => !v);
+                  setNovaOrigemTxt('');
+                }}
+                className="text-[11px] font-semibold text-accent hover:underline"
+              >
+                {criandoOrigem ? 'Cancelar' : '+ Nova'}
+              </button>
+            </div>
+            {criandoOrigem ? (
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={novaOrigemTxt}
+                  onChange={(e) => setNovaOrigemTxt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCriarOrigemRapida();
+                    }
+                  }}
+                  placeholder="Ex.: TikTok, Fachada..."
+                  className="input-field text-xs flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={handleCriarOrigemRapida}
+                  disabled={atualizarCategorias.isPending || !novaOrigemTxt.trim()}
+                  className="btn btn-sm btn-primary flex-none"
+                >
+                  Salvar
+                </button>
+              </div>
+            ) : (
+              <select
+                id="lead-origem"
+                value={origem}
+                onChange={(e) => setOrigem(e.target.value)}
+                className="input-field text-sm"
+              >
+                <option value="">Não informada ainda</option>
+                {listaOrigens.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-muted mb-1" htmlFor="lead-servico">
-              O que deseja / Serviço <span className="font-normal opacity-70">(opcional)</span>
-            </label>
-            <select
-              id="lead-servico"
-              value={servico}
-              onChange={(e) => setServico(e.target.value)}
-              className="input-field text-sm"
-            >
-              <option value="">A definir na conversa</option>
-              {servicos.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-muted" htmlFor="lead-servico">
+                O que deseja / Serviço <span className="font-normal opacity-70">(opcional)</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setCriandoServico((v) => !v);
+                  setNovoServicoTxt('');
+                }}
+                className="text-[11px] font-semibold text-accent hover:underline"
+              >
+                {criandoServico ? 'Cancelar' : '+ Novo'}
+              </button>
+            </div>
+            {criandoServico ? (
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={novoServicoTxt}
+                  onChange={(e) => setNovoServicoTxt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCriarServicoRapido();
+                    }
+                  }}
+                  placeholder="Ex.: Película Blackout..."
+                  className="input-field text-xs flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={handleCriarServicoRapido}
+                  disabled={atualizarCategorias.isPending || !novoServicoTxt.trim()}
+                  className="btn btn-sm btn-primary flex-none"
+                >
+                  Salvar
+                </button>
+              </div>
+            ) : (
+              <select
+                id="lead-servico"
+                value={servico}
+                onChange={(e) => setServico(e.target.value)}
+                className="input-field text-sm"
+              >
+                <option value="">A definir na conversa</option>
+                {listaServicos.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
